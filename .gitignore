@@ -2,6 +2,6 @@ __pycache__/
 *.pyc
 .wrangler/
 node_modules/
-runs/
-data/
+/runs/
+/data/
 *.env
