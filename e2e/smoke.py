@@ -50,12 +50,15 @@ with sync_playwright() as p:
     # gallery: the documented examples, desktop
     pg = b.new_page(viewport={"width": 1440, "height": 900})
     pg.goto(BASE + "?strips=A00253,A08332,A00252"); pg.wait_for_load_state("networkidle")
-    pg.click("#start"); pg.wait_for_selector("#strip")
+    pg.click("#start")
     for k, c in enumerate([1, 2, 2]):
+        pg.wait_for_function("document.getElementById('strip').getAttribute('aria-label') !== 'ECG strip' && !document.getElementById('ask').hidden")
+        if k == 1:  # tap the early pair of A08332 (about 9.2 s)
+            bx = pg.locator("#strip").bounding_box(); pg.mouse.click(bx["x"] + 920, bx["y"] + 100)
         pg.click(f'.opt[data-c="{c}"]'); pg.click("#check"); pg.wait_for_selector("#reveal:not([hidden])"); pg.wait_for_timeout(900)
         pg.screenshot(path=f"{OUT}/example-{k + 1}.png", full_page=True)
         pg.click("#next")
-        if k < 2: pg.wait_for_selector("#ask:not([hidden])")
+        if k < 2: pg.wait_for_selector("#ask:not([hidden])"); pg.wait_for_timeout(300)
     pg.close()
     b.close()
 if errors:
