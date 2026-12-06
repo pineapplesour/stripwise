@@ -163,7 +163,8 @@ function earlyBeats(a) {
   if (a.probs[3] >= 0.5 || a.st.hr == null || rr.length < 5) return [];
   const med = rr.slice().sort((x, y) => x - y)[rr.length >> 1];
   const e = [];
-  for (let k = 0; k < rr.length; k++) if (rr[k] < 0.75 * med) e.push(a.beats[k + 1] / FS);
+  // the first and last intervals are skipped: a beat cut by the recording edge looks falsely early
+  for (let k = 1; k < rr.length - 1; k++) if (rr[k] < 0.75 * med) e.push(a.beats[k + 1] / FS);
   return e.length > rr.length / 3 ? [] : e;
 }
 
@@ -188,7 +189,7 @@ function probBars(p) {
 function irregText(st) {
   if (st.irregularity == null) return ["not enough beats found", ""];
   const r = deck.stats.irregularity;
-  return [`${Math.round(100 * st.irregularity)}%`, `typical strip: normal ${Math.round(100 * r.N)}%, AF ${Math.round(100 * r.A)}%, other ${Math.round(100 * r.O)}% (early beats can raise it)`];
+  return [`${Math.round(100 * st.irregularity)}%`, `typical strip: normal ${Math.round(100 * r.N)}%, AF ${Math.round(100 * r.A)}%, other varies, ${Math.round(100 * deck.stats.iqr.O[0])}-${Math.round(100 * deck.stats.iqr.O[1])}% for the middle half`];
 }
 
 // ---------- practice ----------

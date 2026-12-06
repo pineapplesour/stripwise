@@ -1,4 +1,4 @@
-"""Stress tests on the held-out test split (each run once, after the model was frozen).
+"""Stress tests on the held-out test split, run after each round's model was frozen (the round 1 results led to the round 2 fix).
 
 usage: CUDA_VISIBLE_DEVICES= python ml/robustness.py DATA_DIR RUN_DIR OUT_JSON [NSTDB_DIR]
 With NSTDB_DIR (MIT-BIH Noise Stress Test Database: em, ma, bw records), real recorded electrode-motion,
