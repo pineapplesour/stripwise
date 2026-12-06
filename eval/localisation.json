@@ -1,6 +1,22 @@
 {
- "records": 160,
- "hit_within_1s": 0.60625,
- "chance_within_1s": 0.2121308025530011,
- "median_distance_s": 0.5266666666666655
+ "all_labelled_other": {
+  "records": 228,
+  "median_distance_s": 0.576666666666668,
+  "hit_within_0.5s": 0.4473684210526316,
+  "chance_within_0.5s": 0.12169894103738728,
+  "hit_within_1s": 0.5701754385964912,
+  "chance_within_1s": 0.21527699181206844,
+  "hit_within_2s": 0.6228070175438597,
+  "chance_within_2s": 0.35975385214827715
+ },
+ "model_says_other": {
+  "records": 160,
+  "median_distance_s": 0.5266666666666655,
+  "hit_within_0.5s": 0.4875,
+  "chance_within_0.5s": 0.11624941286535899,
+  "hit_within_1s": 0.60625,
+  "chance_within_1s": 0.2121308025530011,
+  "hit_within_2s": 0.6375,
+  "chance_within_2s": 0.3613104894184468
+ }
 }

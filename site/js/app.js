@@ -35,7 +35,7 @@ function drawStrip(canvas, mv, opts = {}) {
   for (let x = 0; x <= W; x += 4) { g.fillStyle = x % 20 === 0 ? "#f4b9bc" : "#fbe3e4"; g.fillRect(x, 0, 1, STRIP_H); }
   for (let y = 0; y <= STRIP_H; y += 4) { g.fillStyle = y % 20 === 0 ? "#f4b9bc" : "#fbe3e4"; g.fillRect(0, y, W, 1); }
   // second ticks
-  g.fillStyle = "#8b95a1"; g.font = "12px system-ui, sans-serif";
+  g.fillStyle = "#5d6673"; g.font = "12px system-ui, sans-serif";
   for (let s = 0; s <= dur; s += 1) g.fillText(s % 5 === 0 ? s + " s" : String(s), s * PXS + 3, STRIP_H + RR_H + 14);
 
   const y0 = STRIP_H * 0.58;
@@ -49,8 +49,9 @@ function drawStrip(canvas, mv, opts = {}) {
       if (a <= 0) continue;
       g.fillStyle = `rgba(49,130,246,${(0.14 * a).toFixed(3)})`;
       g.fillRect(t * step, 0, step + 0.5, STRIP_H);
-      g.fillStyle = `rgba(49,130,246,${(0.9 * a).toFixed(3)})`;
-      g.fillRect(t * step, STRIP_H - 8, step + 0.5, 8);
+      // strength is also coded as bar height (not colour alone); solid #1b64da keeps >= 3:1 on the paper
+      const bh = 2 + 10 * a;
+      g.fillStyle = "#1b64da"; g.fillRect(t * step, STRIP_H - bh, step + 0.5, bh);
     }
   }
   // trace
@@ -78,8 +79,8 @@ function drawStrip(canvas, mv, opts = {}) {
     g.beginPath(); g.moveTo(opts.mark * PXS - 6, 0); g.lineTo(opts.mark * PXS + 6, 0); g.lineTo(opts.mark * PXS, 9); g.fill();
   }
   if (opts.peak != null) {
-    g.fillStyle = "#3182f6";
-    g.beginPath(); g.moveTo(opts.peak * PXS - 7, STRIP_H); g.lineTo(opts.peak * PXS + 7, STRIP_H); g.lineTo(opts.peak * PXS, STRIP_H - 11); g.fill();
+    g.fillStyle = "#191f28"; g.strokeStyle = "#fff"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(opts.peak * PXS - 8, STRIP_H); g.lineTo(opts.peak * PXS + 8, STRIP_H); g.lineTo(opts.peak * PXS, STRIP_H - 16); g.closePath(); g.stroke(); g.fill();
   }
   canvas._view = { mv, opts };
   drawMini(canvas);
@@ -99,7 +100,7 @@ function drawMini(canvas) {
     const L = v.opts.local;
     for (let x = 0; x < W; x++) {
       const a = Math.max(0, (L[Math.min(L.length - 1, Math.floor((x * per) / 128))] - 0.25) / 0.75);
-      if (a > 0) { g.fillStyle = `rgba(49,130,246,${(0.85 * a).toFixed(3)})`; g.fillRect(x, H - 6, 1, 6); }
+      if (a > 0) { const bh = 1 + 5 * a; g.fillStyle = "#1b64da"; g.fillRect(x, H - bh, 1, bh); }
     }
   }
   g.strokeStyle = "#4e5968"; g.lineWidth = 1; g.beginPath();
@@ -224,7 +225,7 @@ function reveal() {
   const r = cur.rec, a = cur.a, label = r.label, mp = a.probs[a.top];
   const youRight = choice === label, modelRight = a.top === label;
   // A single "strongest spot" is meaningful for "other rhythm" (early beats and pauses are local events; on held-out
-  // strips it lands within 1 s of an early beat 61% of the time). AF, normal and noise are whole-strip patterns.
+  // strips it lands within 1 s of an early beat 57-61% of the time, eval/localisation.json). AF, normal and noise are whole-strip patterns.
   const localised = a.top === 2;
   const markHit = mark != null && localised ? Math.abs(mark - a.peakSec) <= 1 : null;
   session.answers.push({ id: r.id, label, you: choice, model: a.top, markHit });
@@ -240,9 +241,9 @@ function reveal() {
     beatFacts(a) +
     (localised
       ? fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue",
-          mark == null ? "tap the strip next time to compare" : markHit ? `your mark ${mark.toFixed(1)} s: inside the AI's evidence region (±1 s)` : `your mark ${mark.toFixed(1)} s: ${Math.abs(mark - a.peakSec).toFixed(1)} s away`)
+          mark == null ? "tap the strip next time to compare" : markHit ? `your mark ${mark.toFixed(1)} s: near the AI's strongest step (within 1 s; a coarse region, not one beat)` : `your mark ${mark.toFixed(1)} s: ${Math.abs(mark - a.peakSec).toFixed(1)} s away`)
       : fact("Evidence", "spread across the strip", "blue", `${SHORT[a.top]} is a whole-strip pattern, not one spot`));
-  $("learnbody").innerHTML = `<ul>${LEARN[label].map((s) => `<li>${s}</li>`).join("")}<li>The blue band marks the stretches the model leaned on. Each step looks at about 10 s of signal, so it points to a region, not to one exact beat.</li>${disputed ? `<li>The model is confident in ${SHORT[a.top]} here. Expert labels in this dataset were revised several times, and a few are still debatable. Look again and decide for yourself.</li>` : ""}</ul>`;
+  $("learnbody").innerHTML = `<ul>${LEARN[label].map((s) => `<li>${s}</li>`).join("")}<li>The blue band marks the stretches the model leaned on; the taller the bar along the bottom edge, the stronger that step. Each step looks at about 10 s of signal, so it points to a region, not to one exact beat.</li>${disputed ? `<li>The model is confident in ${SHORT[a.top]} here. Expert labels in this dataset were revised several times, and a few are still debatable. Look again and decide for yourself.</li>` : ""}</ul>`;
   drawStrip($("strip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, mark, peak: localised ? a.peakSec : null });
   $("strip").setAttribute("aria-label", describe(a, true));
   // bring the strongest evidence into view

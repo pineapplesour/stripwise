@@ -18,10 +18,10 @@ Stripwise turns a public dataset of 8,528 real single-lead recordings into a pra
 
 1. **Commit first.** You answer before you see anything. Optionally tap the strip where you see the sign.
 2. **Compare three readings.** Your answer, the dataset's expert label, and the model's probabilities.
-3. **See the evidence on the strip.** A blue band marks the stretches that pushed the model to its answer. For "other rhythm" (early beats, pauses: local events) a triangle marks its single strongest moment and your tap is scored against it ("inside the AI's evidence region", within 1 s; since the spot is right only about 6 times in 10, the app calls it a hint, not an answer key); for AF, normal and noise the app says the evidence is spread across the strip. An overview of the whole 30 s sits above the paper; tap or drag it to jump, which matters on a phone where only a few seconds fit on screen.
+3. **See the evidence on the strip.** A blue band marks the stretches that pushed the model to its answer. For "other rhythm" (early beats, pauses: local events) a triangle marks its single strongest moment and your tap is scored against it ("near the AI's strongest step", within 1 s; since the spot is right only about 6 times in 10, the app calls it a hint, not an answer key). Evidence strength is shown twice: a light tint behind the trace and a solid bar along the bottom edge whose height grows with strength, so it does not rely on colour shade alone. For AF, normal and noise the app says the evidence is spread across the strip. An overview of the whole 30 s sits above the paper; tap or drag it to jump, which matters on a phone where only a few seconds fit on screen.
 4. **Check it by eye.** Under the trace, the time between beats (RR interval) is plotted as dots aligned with each beat, with the heart rate and a beat-to-beat irregularity number compared with typical normal and AF strips from the training set.
 5. **Session summary.** Your score and the model's score on the same 20 strips, per rhythm. Strips you have not seen come first next time. A teacher can share a fixed set as a link: `https://stripwise.pages.dev/?strips=A00253,A08332,A00252`.
-6. **Accessible:** see below.
+6. **Accessibility:** see below (automated checks; no testing with disabled users yet).
 
 ## Accessibility
 
@@ -32,7 +32,8 @@ Stripwise turns a public dataset of 8,528 real single-lead recordings into a pra
 - Mobile: tested at 390 px; the overview map replaces horizontal hunting.
 - Probabilities are never shown as a certain 100%: above 99.5% the app shows ">99%".
 - When the model reads a strip as noise, the detector's heart rate and beat-to-beat numbers are greyed out and marked unreliable.
-- Not checked: non-text contrast of the canvas drawings (the blue band, RR dots).
+- Canvas drawings: evidence strength is coded by bar height, not only by colour shade, and every colour the canvas uses for information meets WCAG 1.4.11 non-text contrast 3:1 (lowest: evidence bar on ECG paper 4.4:1, overview window frame 3.7:1); the canvas second labels meet 4.5:1. Checked by `e2e/contrast.py` alongside the DOM text.
+- Not done: testing with screen-reader users or with people with low vision; the checks above are automated.
 
 ## How the AI works
 
@@ -43,7 +44,7 @@ ECG (any rate) -> resample to 300 Hz -> high-pass + robust scaling
   -> mean over time -> temperature-scaled softmax -> probabilities     <- the answer
 ```
 
-- **Evidence from the computation itself.** The network is fully convolutional and ends in a 1x1 convolution, so it produces class evidence for every 0.43 s step and the final answer is the average of those steps (class activation mapping, no separate post-hoc saliency method). The blue band is that per-step evidence; its receptive field is about 10 s, so each step sees several beats, which is what rhythm needs.
+- **Evidence from the computation itself.** The network is fully convolutional and ends in a 1x1 convolution, so it produces class evidence for every 0.43 s step and the final answer is the average of those steps (the class activation mapping idea, built into the network rather than computed afterwards by a separate saliency method). The answer averages the per-step logits, while the band shows each step's own softmax probability for the chosen class: a direct view of the per-step evidence, not an additive breakdown of the decision. Each step has a receptive field of about 10 s, so it sees several beats, which is what rhythm needs.
 - **Runs in the browser, no ML runtime.** BatchNorm is folded into the convolutions at export (`ml/export.py`) and a 56-line pure-JavaScript forward pass (`site/js/model.js`) runs the network. A 30 s strip takes about 0.2 s in Chromium on a laptop and about 0.9 s with the CPU throttled 4x to approximate a mid-range phone (measured by `e2e/smoke.py`); not yet measured on real phones. Nothing is sent to a server, so a user's own ECG file never leaves the tab.
 - **Same numbers in Python and in the browser.** `test/parity.test.mjs` runs the browser model on 60 reference practice strips (all four classes) and compares it with PyTorch: the largest probability difference is 4e-7, and the top class is identical on all 60.
 - **Classical signal processing alongside.** The RR dots, heart rate and irregularity come from a Pan-Tompkins-style beat detector (`site/js/signal.js`), not from the network, so the student has an independent, checkable view of the rhythm.
@@ -79,7 +80,15 @@ When the model is at least 60% sure (91% of strips) it is right 88% of the time;
 
 ### Does the evidence point at the right place?
 
-On test strips labelled "other rhythm" that the model also calls "other" and that contain isolated early beats (found by the classical detector, not the model: an RR interval under 75% of the median), the strongest-evidence step lands within 1 s of an early beat in **61%** of 160 strips. A uniformly random time would land there in 21%. Median distance to the nearest early beat: 0.53 s. So the marker usually points at the event that makes the strip abnormal, but not always, and not to the exact beat. `eval/localisation.mjs`.
+Test strips labelled "other rhythm" that contain isolated early beats (found by the classical detector, not the model: an RR interval under 75% of the median). For each, the strongest-evidence step is the step where the "other" evidence most exceeds the other classes. Two groups: all 228 such strips whatever the model answered, and the 160 the model calls "other" (the only case where the app shows the marker). Chance is a uniformly random time, computed exactly.
+
+| Within | All labelled other (228) | Model says other (160) | Random time |
+|---|---|---|---|
+| 0.5 s of an early beat | 45% | 49% | 12% |
+| 1 s | **57%** | **61%** | 21-22% |
+| 2 s | 62% | 64% | 36% |
+
+Median distance to the nearest early beat: 0.58 s (all) and 0.53 s (model says other). So the marker usually points at the event that makes the strip abnormal, well above chance, but not always and not to the exact beat; widening the tolerance to 2 s adds little, because the misses are mostly elsewhere in the strip. `eval/localisation.mjs`.
 
 For AF, normal rhythm and noise the evidence is spread over most of the strip (the pattern *is* the whole strip), so the app only shows a single "strongest evidence" spot, and only scores the student's tap against it, when the model reads the strip as "other rhythm". For the other classes it says "spread across the strip".
 
@@ -124,9 +133,9 @@ What these show:
 
 ### How it was tested
 
-- `npm test` (Node 20+, also run by GitHub Actions on every push): parity of the browser model with PyTorch on 60 reference practice strips (all four classes); beat detector and irregularity on synthetic regular, irregular and inverted rhythms; Apple Health CSV, plain CSV and unit detection; rejection of non-ECG files.
+- `npm test` (Node 20+; it runs `node --test test/*.test.mjs`, and also runs in GitHub Actions on every push): parity of the browser model with PyTorch on 60 reference practice strips (all four classes); beat detector and irregularity on synthetic regular, irregular and inverted rhythms; Apple Health CSV, plain CSV and unit detection; rejection of non-ECG files.
 - `e2e/smoke.py`: Playwright drives the deployed site on desktop (1440 px) and mobile (390 px) through a full 20-strip session, the overview map and the own-file screen, failing on any console error. The screenshots come from this script.
-- `e2e/contrast.py`: measures the WCAG contrast of every visible text element on every screen (109 elements) and fails under AA; all pass.
+- `e2e/contrast.py`: measures the WCAG contrast of every visible text element on every screen (109 elements, AA) and of the 11 colours the canvas uses for information (non-text 3:1, canvas text 4.5:1); fails under threshold; all pass.
 
 ## Representative inputs and outputs
 
