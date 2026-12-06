@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stripwise - practise reading rhythm strips</title>
+<meta name="description" content="Practise reading single-lead ECG rhythm strips. Commit to an answer, then see the expert label and exactly where a small on-device AI found its evidence.">
+<link rel="stylesheet" href="css/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233182f6'/%3E%3Cpath d='M4 18h6l2-6 4 12 3-9 2 3h7' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<main id="app">
+
+  <!-- HOME -->
+  <section id="home" class="screen">
+    <div class="wrap narrow">
+      <p class="brand">Stripwise</p>
+      <h1>Read the strip first.<br><span class="accent">Then see where the AI looked.</span></h1>
+      <p class="lede">20 real single-lead ECGs. Pick the rhythm, then compare with the expert label and the model's evidence, beat by beat.</p>
+      <button class="primary" id="start">Start practice</button>
+      <button class="secondary" id="own">Check my own ECG file</button>
+      <p class="fine">For learning only. Not a medical device and not a diagnosis.</p>
+    </div>
+  </section>
+
+  <!-- PRACTICE -->
+  <section id="practice" class="screen" hidden>
+    <div class="wrap">
+      <div class="topbar">
+        <button class="ghost" id="quit" aria-label="Back to start">Back</button>
+        <div class="progress"><div id="bar"></div></div>
+        <span id="count" class="count">1 / 20</span>
+      </div>
+
+      <div class="stripcard">
+        <div class="striphead">
+          <span id="stripmeta">30 s, lead I</span>
+          <span class="hint" id="taphint">Tap the strip where you see it (optional)</span>
+        </div>
+        <div class="scroller" id="scroller"><canvas id="strip"></canvas></div>
+      </div>
+
+      <div id="ask">
+        <h2>What rhythm is this?</h2>
+        <div class="options" id="options" role="radiogroup" aria-label="Rhythm">
+          <button class="opt" data-c="0" role="radio" aria-checked="false"><b>Normal</b><span>sinus rhythm</span></button>
+          <button class="opt" data-c="1" role="radio" aria-checked="false"><b>AF</b><span>atrial fibrillation</span></button>
+          <button class="opt" data-c="2" role="radio" aria-checked="false"><b>Other</b><span>another rhythm</span></button>
+          <button class="opt" data-c="3" role="radio" aria-checked="false"><b>Too noisy</b><span>can't be read</span></button>
+        </div>
+        <button class="primary" id="check" disabled>Check</button>
+      </div>
+
+      <div id="reveal" hidden>
+        <h2 id="verdict"></h2>
+        <div class="facts" id="facts"></div>
+        <details class="learn" id="learn"><summary>How to read this one</summary><div id="learnbody"></div></details>
+        <button class="primary" id="next">Next strip</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESULT -->
+  <section id="result" class="screen" hidden>
+    <div class="wrap narrow">
+      <p class="brand">Your session</p>
+      <h1 id="score"></h1>
+      <div class="facts" id="scorefacts"></div>
+      <p class="lede" id="scorenote"></p>
+      <button class="primary" id="again">Practise 20 more</button>
+      <button class="secondary" id="home2">Back to start</button>
+    </div>
+  </section>
+
+  <!-- OWN FILE -->
+  <section id="ownfile" class="screen" hidden>
+    <div class="wrap">
+      <div class="topbar">
+        <button class="ghost" id="back2" aria-label="Back to start">Back</button>
+      </div>
+      <h1 class="h1s">Check your own ECG file</h1>
+      <p class="lede">Apple Watch export (Health app, <code>electrocardiograms/*.csv</code>) or any CSV with one sample per line. Nothing is uploaded: the file is read and analysed in this browser tab.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept=".csv,.txt,text/csv,text/plain">
+        <b>Choose a file</b><span>or drop it here</span>
+      </label>
+      <div class="row2">
+        <label class="field">Sampling rate if the file doesn't say <input id="fs" type="number" value="300" min="50" max="2000"> Hz</label>
+        <button class="secondary small" id="sample">Use a sample file</button>
+      </div>
+      <p class="err" id="err" hidden></p>
+      <div id="ownout" hidden>
+        <div class="stripcard">
+          <div class="striphead"><span id="ownmeta"></span></div>
+          <div class="scroller"><canvas id="ownstrip"></canvas></div>
+        </div>
+        <h2 id="ownverdict"></h2>
+        <div class="facts" id="ownfacts"></div>
+        <p class="fine">This model was trained on 30 s AliveCor recordings, not on Apple Watch data, and has not been validated for it. If you feel unwell or worried, talk to a clinician. Never use this to decide about treatment.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

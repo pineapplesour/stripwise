@@ -1,0 +1,268 @@
+import { FS, preprocess, highpass, resample, detectBeats, rhythmStats, parseEcgText } from "./signal.js";
+import { loadModel, run } from "./model.js";
+
+const $ = (id) => document.getElementById(id);
+const SHORT = ["Normal", "AF", "Other", "Too noisy"];
+const LONG = ["Normal sinus rhythm", "Atrial fibrillation", "Other rhythm", "Too noisy to read"];
+const PER_SESSION = 20;
+const MIX = [7, 5, 5, 3]; // strips per class in one session (N, AF, Other, Noisy)
+const UNSURE = 0.6;       // below this top probability the model says it is unsure
+
+const LEARN = [
+  ["The RR dots under the strip sit on a flat line: the beats are evenly spaced.", "Each QRS has a small upright P wave in front of it.", "At rest the rate is usually 60 to 100 per minute."],
+  ["Irregularly irregular: the RR dots scatter with no repeating pattern.", "No clear P waves. The baseline between beats may wobble (fibrillatory waves).", "The rate is often fast, but it can be normal."],
+  ["In this dataset, \"Other\" collects many rhythms that are neither normal nor AF: early (ectopic) beats, sinus tachycardia or bradycardia, heart block, flutter and more.", "A common pattern: a regular rhythm interrupted by early beats, so the RR dots drop and then jump back up.", "Because the class is so mixed, it is the hardest one for people and for the model."],
+  ["Movement, poor contact or electrical noise hides the waves.", "If you can't find the QRS complexes reliably, don't guess the rhythm.", "In practice the right move is to record again."],
+];
+
+let model, deck, session, cur, choice = null, mark = null;
+
+// ---------- drawing ----------
+const PXS = 100;      // px per second (25 mm/s at 4 px/mm)
+const PXMV = 40;      // px per mV (10 mm/mV)
+const STRIP_H = 200, RR_H = 76;
+
+function drawStrip(canvas, mv, opts = {}) {
+  const n = mv.length, dur = n / FS;
+  const W = Math.ceil(dur * PXS), H = STRIP_H + RR_H + 18;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  const g = canvas.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  // ECG paper: 1 mm = 4 px, bold every 5 mm
+  for (let x = 0; x <= W; x += 4) { g.fillStyle = x % 20 === 0 ? "#f4b9bc" : "#fbe3e4"; g.fillRect(x, 0, 1, STRIP_H); }
+  for (let y = 0; y <= STRIP_H; y += 4) { g.fillStyle = y % 20 === 0 ? "#f4b9bc" : "#fbe3e4"; g.fillRect(0, y, W, 1); }
+  // second ticks
+  g.fillStyle = "#8b95a1"; g.font = "12px system-ui, sans-serif";
+  for (let s = 0; s <= dur; s += 5) g.fillText(s + " s", s * PXS + 3, STRIP_H + RR_H + 14);
+
+  const y0 = STRIP_H * 0.58;
+  const ys = (v) => Math.max(2, Math.min(STRIP_H - 2, y0 - v * PXMV));
+  const ev = opts.local; // per-step probability for the highlighted class, or undefined
+  // evidence band behind the trace
+  if (ev) {
+    const step = 128 / FS * PXS;
+    for (let t = 0; t < ev.length; t++) {
+      const a = Math.max(0, (ev[t] - 0.25) / 0.75);
+      if (a <= 0) continue;
+      g.fillStyle = `rgba(49,130,246,${(0.14 * a).toFixed(3)})`;
+      g.fillRect(t * step, 0, step + 0.5, STRIP_H);
+      g.fillStyle = `rgba(49,130,246,${(0.9 * a).toFixed(3)})`;
+      g.fillRect(t * step, STRIP_H - 8, step + 0.5, 8);
+    }
+  }
+  // trace
+  g.lineWidth = 1.6; g.lineJoin = "round"; g.strokeStyle = "#191f28";
+  g.beginPath();
+  for (let i = 0; i < n; i++) { const x = i / FS * PXS, y = ys(mv[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke();
+
+  // RR tachogram, aligned with the beats above
+  const top = STRIP_H + 8, h = RR_H - 16;
+  g.fillStyle = "#f2f4f6"; g.fillRect(0, top - 4, W, h + 8);
+  for (const v of [0.5, 1.0, 1.5]) {
+    const yy = top + h - ((v - 0.3) / 1.3) * h;
+    g.fillStyle = "#e5e8eb"; g.fillRect(0, Math.round(yy), W, 1);
+    g.fillStyle = "#8b95a1";
+    for (let x = 0; x < W; x += 500) g.fillText(v.toFixed(1) + " s", x + 6, yy - 3);
+  }
+  g.fillStyle = "#4e5968"; g.fillText("Time between beats (RR)", 6, top + h + 2);
+  const rr = opts.rr || [], beats = opts.beats || [];
+  const ry = (v) => top + h - Math.max(0, Math.min(1, (v - 0.3) / 1.3)) * h;
+  g.fillStyle = "#4e5968";
+  for (let i = 1; i < beats.length; i++) {
+    g.beginPath(); g.arc(beats[i] / FS * PXS, ry(rr[i - 1]), 3, 0, 7); g.fill();
+  }
+  // student's mark and model's strongest evidence
+  if (opts.mark != null) {
+    g.fillStyle = "#191f28"; g.fillRect(opts.mark * PXS - 1, 0, 2, STRIP_H);
+    g.beginPath(); g.moveTo(opts.mark * PXS - 6, 0); g.lineTo(opts.mark * PXS + 6, 0); g.lineTo(opts.mark * PXS, 9); g.fill();
+  }
+  if (opts.peak != null) {
+    g.fillStyle = "#3182f6";
+    g.beginPath(); g.moveTo(opts.peak * PXS - 7, STRIP_H); g.lineTo(opts.peak * PXS + 7, STRIP_H); g.lineTo(opts.peak * PXS, STRIP_H - 11); g.fill();
+  }
+}
+
+function analyse(mv) {
+  const x = preprocess(mv);
+  const out = run(model, x);
+  const top = out.probs.indexOf(Math.max(...out.probs));
+  const T = model.meta.temperature;
+  // local class probability at each step: softmax over classes of that step's evidence
+  const local = new Float32Array(out.evidence[0].length);
+  let peak = 0;
+  for (let t = 0; t < local.length; t++) {
+    const z = out.evidence.map((e) => e[t] / T), m = Math.max(...z);
+    const ex = z.map((v) => Math.exp(v - m)), s = ex.reduce((a, b) => a + b, 0);
+    local[t] = ex[top] / s;
+    if (out.evidence[top][t] - Math.max(...out.evidence.filter((_, c) => c !== top).map((e) => e[t])) >
+        out.evidence[top][peak] - Math.max(...out.evidence.filter((_, c) => c !== top).map((e) => e[peak]))) peak = t;
+  }
+  const beats = detectBeats(mv);
+  const st = rhythmStats(beats);
+  return { ...out, top, local, peakSec: (peak + 0.5) * 128 / FS, beats, st, hp: highpass(mv) };
+}
+
+function fact(k, v, cls = "", sub = "") {
+  return `<div class="fact"><span class="k">${k}</span><span class="v ${cls}">${v}${sub ? `<small>${sub}</small>` : ""}</span></div>`;
+}
+function probBars(p) {
+  const top = p.indexOf(Math.max(...p));
+  return `<div class="bars">${p.map((v, c) => `<div class="barrow${c === top ? " top" : ""}"><span>${SHORT[c]}</span><span class="track"><span class="fill" style="display:block;width:${(100 * v).toFixed(1)}%"></span></span><span class="pct">${Math.round(100 * v)}%</span></div>`).join("")}</div>`;
+}
+function irregText(st) {
+  if (st.irregularity == null) return ["not enough beats found", ""];
+  const r = deck.stats.irregularity;
+  return [`${Math.round(100 * st.irregularity)}%`, `typical normal strip ${Math.round(100 * r.N)}%, typical AF ${Math.round(100 * r.A)}%`];
+}
+
+// ---------- practice ----------
+function shuffle(a, rnd = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function decode(b64, scale) {
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const v = new Int16Array(u.buffer);
+  return Float64Array.from(v, (x) => x / scale);
+}
+
+function newSession() {
+  const seen = new Set(JSON.parse(localStorage.getItem("sw-seen") || "[]"));
+  const pick = [];
+  MIX.forEach((k, c) => {
+    let pool = deck.records.filter((r) => r.label === c && !seen.has(r.id));
+    if (pool.length < k) pool = deck.records.filter((r) => r.label === c);
+    pick.push(...shuffle(pool.slice()).slice(0, k));
+  });
+  session = { items: shuffle(pick), i: 0, answers: [] };
+}
+
+function show(id) {
+  for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id;
+  window.scrollTo(0, 0);
+}
+
+function loadStrip() {
+  const r = session.items[session.i];
+  cur = { rec: r, mv: decode(r.mv, deck.scale) };
+  cur.a = analyse(cur.mv);
+  choice = null; mark = null;
+  $("count").textContent = `${session.i + 1} / ${session.items.length}`;
+  $("bar").style.width = `${(100 * (session.i + 1)) / session.items.length}%`;
+  $("stripmeta").textContent = `${Math.round(cur.mv.length / FS)} s, single lead`;
+  $("taphint").hidden = false;
+  for (const o of document.querySelectorAll(".opt")) o.setAttribute("aria-checked", "false");
+  $("check").disabled = true;
+  $("ask").hidden = false; $("reveal").hidden = true; $("learn").open = false;
+  drawStrip($("strip"), cur.a.hp, { beats: cur.a.beats, rr: cur.a.st.rr });
+  $("scroller").scrollLeft = 0;
+}
+
+function reveal() {
+  const r = cur.rec, a = cur.a, label = r.label, mp = a.probs[a.top];
+  const youRight = choice === label, modelRight = a.top === label;
+  session.answers.push({ id: r.id, label, you: choice, model: a.top });
+  // labels come from the dataset's expert review; a few are debatable, so say so when the model disagrees confidently
+  const disputed = !modelRight && mp >= 0.85;
+  $("verdict").innerHTML = youRight ? `<span class="good">Correct.</span> It's ${LONG[label].toLowerCase()}.` : `Not quite. It's ${LONG[label].toLowerCase()}.`;
+  const [irr, irrSub] = irregText(a.st);
+  $("facts").innerHTML =
+    fact("You", SHORT[choice], youRight ? "good" : "bad") +
+    fact("Expert label", LONG[label]) +
+    fact("AI model", `${SHORT[a.top]} ${Math.round(100 * mp)}%${mp < UNSURE ? " (unsure)" : ""}`, modelRight ? "good" : "bad", modelRight ? "" : (youRight ? "you beat the model on this one" : "the model got this one wrong too")) +
+    probBars(a.probs) +
+    fact("Heart rate", a.st.hr ? `${Math.round(a.st.hr)} /min` : "-", "", `${a.st.beats} beats detected`) +
+    fact("Beat-to-beat change", irr, "", irrSub) +
+    fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue", mark != null ? `your mark ${mark.toFixed(1)} s` : "blue band on the strip");
+  $("learnbody").innerHTML = `<ul>${LEARN[label].map((s) => `<li>${s}</li>`).join("")}${disputed ? `<li>The model is confident in ${SHORT[a.top]} here. Expert labels in this dataset were revised several times, and a few are still debatable. Look again and decide for yourself.</li>` : ""}</ul>`;
+  drawStrip($("strip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, mark, peak: a.peakSec });
+  // bring the strongest evidence into view
+  const sc = $("scroller");
+  sc.scrollTo({ left: Math.max(0, a.peakSec * PXS - sc.clientWidth / 2), behavior: "smooth" });
+  $("taphint").hidden = true;
+  $("ask").hidden = true; $("reveal").hidden = false;
+  const seen = new Set(JSON.parse(localStorage.getItem("sw-seen") || "[]")); seen.add(r.id);
+  localStorage.setItem("sw-seen", JSON.stringify([...seen]));
+  $("next").focus({ preventScroll: true });
+}
+
+function finish() {
+  const A = session.answers, you = A.filter((x) => x.you === x.label).length, mod = A.filter((x) => x.model === x.label).length;
+  $("score").innerHTML = `You read <span class="accent">${you} of ${A.length}</span> strips correctly.`;
+  let rows = fact("The AI model, same strips", `${mod} of ${A.length}`);
+  for (let c = 0; c < 4; c++) {
+    const S = A.filter((x) => x.label === c);
+    if (!S.length) continue;
+    rows += fact(LONG[c], `you ${S.filter((x) => x.you === c).length}/${S.length}`, "", `model ${S.filter((x) => x.model === c).length}/${S.length}`);
+  }
+  $("scorefacts").innerHTML = rows;
+  const miss = [0, 1, 2, 3].map((c) => [c, A.filter((x) => x.label === c && x.you !== c).length]).sort((p, q) => q[1] - p[1])[0];
+  $("scorenote").textContent = miss[1] ? `Most missed: ${LONG[miss[0]].toLowerCase()}. Strips you haven't seen come first next time.` : "No misses. Strips you haven't seen come first next time.";
+  show("result");
+}
+
+// ---------- own file ----------
+async function analyseOwn(text, name) {
+  $("err").hidden = true; $("ownout").hidden = true;
+  try {
+    const f = parseEcgText(text, Number($("fs").value) || 300);
+    let mv = resample(f.mv, f.fs);
+    let cut = "";
+    if (mv.length > 120 * FS) { mv = mv.subarray(0, 120 * FS); cut = ", first 120 s"; }
+    if (mv.length < 9 * FS) throw new Error("The recording is shorter than 9 seconds; the model needs at least 9.");
+    const a = analyse(mv), mp = a.probs[a.top];
+    $("ownmeta").textContent = `${name}: ${f.source}, ${f.fs} Hz${f.fs !== FS ? " resampled to 300" : ""}, ${Math.round(mv.length / FS)} s${cut}`;
+    drawStrip($("ownstrip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, peak: a.peakSec });
+    $("ownverdict").innerHTML = mp < UNSURE ? `The model is unsure about this one.` : `The model reads this as <span class="accent">${LONG[a.top].toLowerCase()}</span>.`;
+    const [irr, irrSub] = irregText(a.st);
+    $("ownfacts").innerHTML = probBars(a.probs) +
+      fact("Heart rate", a.st.hr ? `${Math.round(a.st.hr)} /min` : "-", "", `${a.st.beats} beats detected`) +
+      fact("Beat-to-beat change", irr, "", irrSub) +
+      fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue");
+    $("ownout").hidden = false;
+  } catch (e) {
+    $("err").textContent = e.message; $("err").hidden = false;
+  }
+}
+
+// ---------- wiring ----------
+async function boot() {
+  [model, deck] = await Promise.all([loadModel("model/"), fetch("data/deck.json").then((r) => r.json())]);
+}
+const ready = boot();
+
+$("start").onclick = async () => { await ready; newSession(); show("practice"); loadStrip(); };
+$("again").onclick = () => $("start").onclick();
+$("home2").onclick = () => show("home");
+$("quit").onclick = () => show("home");
+$("own").onclick = () => show("ownfile");
+$("back2").onclick = () => show("home");
+for (const o of document.querySelectorAll(".opt")) {
+  o.onclick = () => {
+    if (!$("reveal").hidden) return;
+    choice = Number(o.dataset.c);
+    for (const p of document.querySelectorAll(".opt")) p.setAttribute("aria-checked", String(p === o));
+    $("check").disabled = false;
+  };
+}
+$("check").onclick = reveal;
+$("next").onclick = () => { session.i++; session.i < session.items.length ? loadStrip() : finish(); };
+$("strip").addEventListener("click", (e) => {
+  if (!$("reveal").hidden) return;
+  const rect = e.target.getBoundingClientRect();
+  mark = (e.clientX - rect.left) / PXS;
+  drawStrip($("strip"), cur.a.hp, { beats: cur.a.beats, rr: cur.a.st.rr, mark });
+});
+document.addEventListener("keydown", (e) => {
+  if ($("practice").hidden) return;
+  if (!$("ask").hidden && "1234".includes(e.key)) document.querySelectorAll(".opt")[Number(e.key) - 1].click();
+  else if (e.key === "Enter" && !$("ask").hidden && !$("check").disabled) reveal();
+});
+$("file").onchange = async (e) => { const f = e.target.files[0]; if (f) { await ready; analyseOwn(await f.text(), f.name); } };
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", async (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) { await ready; analyseOwn(await f.text(), f.name); } });
+$("sample").onclick = async () => { await ready; analyseOwn(await (await fetch("data/sample-applewatch-format.csv")).text(), "sample-applewatch-format.csv"); };

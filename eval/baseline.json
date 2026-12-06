@@ -1,0 +1,15 @@
+{
+ "rule": "AF if median |RR(i) - RR(i-1)| / median RR > threshold",
+ "threshold": 0.11,
+ "train": {
+  "f1": 0.5649867374005305,
+  "recall": 0.8160919540229885,
+  "precision": 0.43204868154158216
+ },
+ "test": {
+  "f1": 0.5626911314984709,
+  "recall": 0.8288288288288288,
+  "precision": 0.42592592592592593
+ },
+ "n_test": 1277
+}

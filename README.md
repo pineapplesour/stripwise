@@ -1,0 +1,151 @@
+# Stripwise
+
+**Read the rhythm strip first. Then see where the AI looked.**
+
+Stripwise is a practice tool for students learning to read single-lead ECG rhythm strips. You get a real 30-second recording, commit to an answer (normal, atrial fibrillation, another rhythm, or too noisy to read), and only then see the expert label, the model's answer, and *where in the strip* the model found its evidence, beat by beat. A second screen runs the same model on your own ECG file (for example an Apple Watch export) without uploading it anywhere.
+
+- Live app: https://stripwise.pages.dev
+- Demo video: VIDEO_URL
+- Code: https://github.com/pineapplesour/stripwise
+
+> For learning only. Stripwise is not a medical device, has not been clinically validated, and must not be used to make decisions about anyone's health.
+
+## Who it is for and why
+
+I am a second-year biomedical engineering student. Rhythm strips are taught with a handful of textbook examples, and the feedback loop is slow: you read a strip, someone tells you the answer, and you rarely learn *which part of the strip* should have told you. Meanwhile millions of people now record single-lead ECGs on watches and phones, and those strips look nothing like textbook figures: they are noisy, short, sometimes upside down.
+
+Stripwise turns a public dataset of 8,528 real single-lead recordings into a practice deck and pairs each strip with a small model whose explanation is part of its computation, not a decoration:
+
+1. **Commit first.** You answer before you see anything. Optionally tap the strip where you see the sign.
+2. **Compare three readings.** Your answer, the dataset's expert label, and the model's probabilities.
+3. **See the evidence on the strip.** A blue band marks the stretches that pushed the model to its answer, and a triangle marks its single strongest moment (next to your tap, if you made one).
+4. **Check it by eye.** Under the trace, the time between beats (RR interval) is plotted as dots aligned with each beat, with the heart rate and a beat-to-beat irregularity number compared with typical normal and AF strips from the training set.
+5. **Session summary.** Your score and the model's score on the same 20 strips, per rhythm. Strips you have not seen come first next time.
+
+## How the AI works
+
+```
+ECG (any rate) -> resample to 300 Hz -> high-pass + robust scaling
+  -> 1D residual CNN (stem + 7 residual blocks, 410k parameters, total stride 128)
+  -> per-step class evidence: 4 classes x one value every 0.43 s      <- drawn as the blue band
+  -> mean over time -> temperature-scaled softmax -> probabilities     <- the answer
+```
+
+- **Evidence that is the computation.** The network is fully convolutional and ends in a 1x1 convolution, so it produces class evidence for every 0.43 s step and the final answer is literally the average of those steps (class activation mapping without a post-hoc step). The blue band is that per-step evidence; its receptive field is about 10 s, so each step sees several beats, which is what rhythm needs.
+- **Runs in the browser, no ML runtime.** BatchNorm is folded into the convolutions at export (`ml/export.py`) and a 56-line pure-JavaScript forward pass (`site/js/model.js`) runs the network. A 30 s strip takes about 0.2 s on a laptop CPU (Node, measured over the 60 practice strips). Nothing is sent to a server, so a user's own ECG file never leaves the tab.
+- **Same numbers in Python and in the browser.** `test/parity.test.mjs` runs the browser model on all 60 practice strips and compares it with PyTorch: the largest probability difference is 7e-7, and the top class is identical on all 60.
+- **Classical signal processing alongside.** The RR dots, heart rate and irregularity come from a Pan-Tompkins-style beat detector (`site/js/signal.js`), not from the network, so the student has an independent, checkable view of the rhythm.
+- **Calibrated, and allowed to be unsure.** A temperature (0.8) fitted on the validation split makes the probabilities honest (expected calibration error 0.022 on the test split). Below 60% the app says the model is unsure.
+
+### Training
+
+- Data: PhysioNet/Computing in Cardiology Challenge 2017, 8,528 single-lead AliveCor recordings (9-61 s, 300 Hz) with the revised expert labels `REFERENCE-v3.csv`: 5,076 normal, 758 AF, 2,415 other rhythm, 279 noisy.
+- Split by a hash of the record name: 70% train (5,979), 15% validation (1,272), 15% test (1,277). The epoch, the temperature and every threshold were chosen on validation; the test split was scored once.
+- 60 epochs on CPU (about 20 s each), random 18 s crops, amplitude scaling, noise and occasional sign flips; class-weighted cross-entropy. `ml/train.py`.
+
+## Results (held-out test split, 1,277 recordings)
+
+The challenge metric is the mean F1 of normal, AF and other rhythm.
+
+| | F1 normal | F1 AF | F1 other | F1 noisy | Challenge score | Accuracy |
+|---|---|---|---|---|---|---|
+| Stripwise CNN | 0.91 | 0.77 | 0.76 | 0.56 | **0.81** | 84.1% |
+| Classical rule (AF if beat-to-beat change > 11%, threshold chosen on train) | - | 0.56 | - | - | - | - |
+
+For context, the best entries of the 2017 challenge scored about 0.83 on the official hidden test set; ours is a different (public) split, so the numbers are not directly comparable.
+
+Confusion on the test split (rows = expert label, columns = model):
+
+| | Normal | AF | Other | Noisy |
+|---|---|---|---|---|
+| Normal (758) | 690 | 7 | 49 | 12 |
+| AF (111) | 1 | 90 | 19 | 1 |
+| Other (358) | 60 | 22 | 265 | 11 |
+| Noisy (50) | 9 | 5 | 7 | 29 |
+
+When the model is at least 60% sure (90% of strips) it is right 88% of the time; on the 10% it flags as unsure it is right only 46% of the time, so the "unsure" message carries information.
+
+### Beat detector
+
+Checked against cardiologist beat annotations in the MIT-BIH Arrhythmia Database (45 records with lead MLII, 99,404 beats, cut into the same 30 s windows the app sees): **sensitivity 98.3%, positive predictivity 99.5%**. Worst records: 228 and 208 (sensitivity 87%, many ventricular beats of changing shape) and 207 (PPV 86%, long runs of flutter and bundle branch block). `eval/beats_mitdb.mjs`.
+
+## Stress tests and failure cases
+
+Run once on the test split after the model was frozen (`ml/robustness.py`):
+
+| Condition | Challenge score | F1 AF | AF recall | Accuracy |
+|---|---|---|---|---|
+| As recorded | 0.811 | 0.77 | 0.81 | 0.84 |
+| Lead reversed (signal inverted) | 0.825 | 0.81 | 0.85 | 0.85 |
+| Apple Watch rate round trip (300 -> 512 -> 300 Hz) | 0.811 | 0.77 | 0.81 | 0.84 |
+| Mains hum, 0.1 mV at 60 Hz | 0.816 | 0.79 | 0.78 | 0.84 |
+| White noise, SNR 20 dB | 0.817 | 0.78 | 0.82 | 0.84 |
+| White noise, SNR 10 dB | 0.800 | 0.78 | 0.80 | 0.81 |
+| First 15 s only | 0.781 | 0.76 | 0.77 | 0.80 |
+| First 10 s only | 0.748 | 0.73 | 0.71 | 0.76 |
+| **Baseline wander, 0.5 mV at 0.3 Hz** | **0.683** | **0.58** | **0.44** | **0.70** |
+
+What these show:
+
+- **Baseline wander is the clear failure.** Slow wander like breathing or arm movement (0.3 Hz) gets through the 0.24 Hz high-pass filter, and AF recall falls from 81% to 44%: most AF strips are then called something else. This is a real risk for watch recordings.
+- **Shorter recordings cost accuracy.** With 10 s instead of 30 s, the score drops from 0.81 to 0.75. The app refuses files under 9 s.
+- **"Other rhythm" is hard and mixed.** 60 of 358 "other" strips are called normal; the class mixes ectopic beats, blocks, tachycardia and more, and a single lead often cannot separate them.
+- **Noisy strips are the weakest class (F1 0.56)**, partly because there are only 279 of them.
+- **Labels are not ground truth.** The dataset's labels were revised twice after the challenge; some strips the model gets "wrong" with high confidence look debatable. The app says so when the model confidently disagrees.
+- **Not validated on Apple Watch recordings.** The rate round trip is harmless, but we have no labelled watch data, so the "own file" screen is explicitly a demonstration.
+
+### How it was tested
+
+- `npm test` (Node 20+): parity of the browser model with PyTorch on all 60 practice strips; beat detector and irregularity on synthetic regular, irregular and inverted rhythms; Apple Health CSV, plain CSV and unit detection; rejection of non-ECG files.
+- `e2e/smoke.py`: Playwright drives the deployed site on desktop (1440 px) and mobile (390 px) through a full 20-strip session and the own-file screen, failing on any console error. The screenshots come from this script.
+
+## Representative inputs and outputs
+
+Real outputs of the shipped model on practice strips (record names from the dataset):
+
+| Input | Expert label | Model output | What the student sees |
+|---|---|---|---|
+| A00253: 30 s, rate 92/min, RR dots scattered | AF | AF 99% | Blue band along most of the strip; beat-to-beat change 26% (typical normal strip 2%, typical AF 18%) |
+| A00252: regular rhythm with early beats at 3.8, 8.9, 13.4 and 17.8 s | Other | Other 97% | Strongest evidence at 13.4 s, exactly at an early beat; the RR dots dip there and jump back |
+| A08490: regular rhythm with one early beat at 11.1 s | Other | Other 53% | Strongest evidence at 11.7 s, next to the early beat; the low confidence matches a single subtle event |
+| A01892: fast (137/min) and fairly regular, labelled AF | AF | Other 84% | "The model got this one wrong": beat-to-beat change is only 13%, between the typical normal and AF values |
+| A07109: labelled too noisy | Noisy | Normal 38% | The model says it is unsure; the detector still finds a steady 68/min |
+| `sample-applewatch-format.csv` (record A03792, AF, rewritten as a 512 Hz Apple Health export) | AF | AF 98% | Resampled to 300 Hz; rate 57/min, beat-to-beat change 26% |
+
+## Run it yourself
+
+```
+python3 -m http.server 8000 -d site     # open http://localhost:8000
+npm test                                 # Node 20+
+```
+
+Rebuild the model and the deck (CPU only, about 25 minutes):
+
+```
+# data: https://physionet.org/content/challenge-2017/1.0.0/ (training2017.zip + REFERENCE-v3.csv) into DATA/
+python ml/prep.py DATA && python ml/dump_for_node.py DATA
+python ml/train.py DATA runs/s0 60 0 && python ml/export.py runs/s0 site
+node eval/stats.mjs DATA > site/data/stats.json && node eval/make_deck.mjs DATA site
+python ml/parity_dump.py runs/s0 site test/fixtures/parity.json && npm test
+python ml/robustness.py DATA runs/s0 eval/robustness.json; node eval/baseline.mjs DATA > eval/baseline.json
+# beat detector: MIT-BIH Arrhythmia Database into MITDB/, then
+python ml/mitdb.py MITDB && node eval/beats_mitdb.mjs MITDB > eval/beats_mitdb.json
+```
+
+Python: torch (CPU), numpy, scipy. Browser: no dependencies, no build step.
+
+## What was built during the event, and what was not
+
+Built during AI OpenBuild (December 2026): the whole app, the training pipeline and model, the pure-JS inference, the beat detector, the practice deck, all tests and evaluations in this repository.
+
+Pre-existing and used as is: the PhysioNet 2017 and MIT-BIH datasets, PyTorch, NumPy, SciPy, Playwright (tests only). The CNN design follows the common residual 1D-CNN pattern used for ECG; the beat detector follows the Pan-Tompkins idea (band-pass, derivative, squaring, moving integration, threshold).
+
+**AI assistance:** most of the code, the training and evaluation scripts and this write-up were written with Claude Code (Anthropic's AI coding agent). The demo video narration is synthesised speech (Microsoft Edge TTS). No AI model was used to generate data or labels.
+
+## Credits and licenses
+
+- Recordings and labels: Clifford GD, Liu C, Moody B, Lehman LH, Silva I, Li Q, Johnson AE, Mark RG. *AF Classification from a Short Single Lead ECG Recording: the PhysioNet/Computing in Cardiology Challenge 2017.* Computing in Cardiology 2017. Data from PhysioNet (Goldberger et al., Circulation 2000), Open Data Commons Attribution License v1.0. The 60 practice strips in `site/data/deck.json` and the sample file are taken from this dataset (test split).
+- Beat annotations for testing: Moody GB, Mark RG. *The impact of the MIT-BIH Arrhythmia Database.* IEEE EMB Magazine 2001. PhysioNet, ODC-By 1.0. Not redistributed here.
+- Code: MIT license.
+
+Made by Hyeongbin Park (solo: idea, data, model, app, testing), Yonsei University, Biomedical Engineering.
