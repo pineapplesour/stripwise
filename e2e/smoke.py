@@ -54,6 +54,7 @@ with sync_playwright() as p:
     for k, c in enumerate([1, 2, 2]):
         pg.wait_for_function("document.getElementById('strip').getAttribute('aria-label') !== 'ECG strip' && !document.getElementById('ask').hidden")
         if k == 1:  # tap the early pair of A08332 (about 9.2 s)
+            pg.evaluate("document.getElementById('scroller').scrollLeft = 500"); pg.wait_for_timeout(200)
             bx = pg.locator("#strip").bounding_box(); pg.mouse.click(bx["x"] + 920, bx["y"] + 100)
         pg.click(f'.opt[data-c="{c}"]'); pg.click("#check"); pg.wait_for_selector("#reveal:not([hidden])"); pg.wait_for_timeout(900)
         pg.screenshot(path=f"{OUT}/example-{k + 1}.png", full_page=True)

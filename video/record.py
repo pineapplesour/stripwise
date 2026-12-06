@@ -156,6 +156,7 @@ with sync_playwright() as p:
     def ectopic(tick):
         scroll_to(pg, 0, tick, 0.4)
         click(pg, "#next", tick, pause=1.0)
+        pg.evaluate("document.getElementById('scroller').scrollTo({left: 500, behavior: 'smooth'})"); wait(1.0, tick)
         click(pg, "#strip", tick, pause=0.6, dx=915, dy=110)
         click(pg, '.opt[data-c="2"]', tick, pause=0.4)
         click(pg, "#check", tick, pause=2.0)
