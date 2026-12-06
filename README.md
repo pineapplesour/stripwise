@@ -19,7 +19,7 @@ Stripwise turns a public dataset of 8,528 real single-lead recordings into a pra
 1. **Commit first.** You answer before you see anything. Optionally tap the strip where you see the sign.
 2. **Compare three readings.** Your answer, the dataset's expert label, and the model's probabilities.
 3. **See the evidence on the strip.** A blue band marks the stretches that pushed the model to its answer. For "other rhythm" (early beats, pauses: local events) a triangle marks its single strongest moment and your tap is scored against it ("near the AI's strongest step", within 1 s; since the spot is right only about 6 times in 10, the app calls it a hint, not an answer key). Evidence strength is shown twice: a light tint behind the trace and a solid bar along the bottom edge whose height grows with strength, so it does not rely on colour shade alone. For AF, normal and noise the app says the evidence is spread across the strip. An overview of the whole 30 s sits above the paper; tap or drag it to jump, which matters on a phone where only a few seconds fit on screen.
-4. **Check it by eye.** Under the trace, the time between beats (RR interval) is plotted as dots aligned with each beat, with the heart rate and a beat-to-beat irregularity number compared with typical normal and AF strips from the training set.
+4. **Check it by eye.** Under the trace, the time between beats (RR interval) is plotted as dots aligned with each beat, with the heart rate and a beat-to-beat irregularity number compared with typical normal, AF and other strips from the training set. The beat detector also lists the early beats it finds (an RR interval under 75% of the usual one), independently of the AI, and your tap is scored against those too (within 0.5 s), so a tap can be checked against something other than the model.
 5. **Session summary.** Your score and the model's score on the same 20 strips, per rhythm. Strips you have not seen come first next time. A teacher can share a fixed set as a link: `https://stripwise.pages.dev/?strips=A00253,A08332,A00252`.
 6. **Accessibility:** see below (automated checks; no testing with disabled users yet).
 
@@ -154,7 +154,7 @@ Real outputs of the shipped model on practice strips (record names from the data
 
 ```
 python3 -m http.server 8000 -d site     # open http://localhost:8000
-npm test                                 # Node 20+
+npm test                                 # Node 20+; node --test test/*.test.mjs, or node --test test/ (via test/index.js)
 ```
 
 Rebuild the model and the deck (CPU only, about 25 minutes):
@@ -176,7 +176,7 @@ Python: torch (CPU), numpy, scipy. Browser: no dependencies, no build step.
 
 ## What was built during the event, and what was not
 
-Built during AI OpenBuild (December 2026): the whole app, the training pipeline and model, the pure-JS inference, the beat detector, the practice deck, all tests and evaluations in this repository.
+Built during AI OpenBuild (6-7 December 2026, before the 10 December deadline): the whole app, the training pipeline and model, the pure-JS inference, the beat detector, the practice deck, all tests and evaluations in this repository.
 
 Pre-existing and used as is: the PhysioNet 2017 and MIT-BIH datasets, PyTorch, NumPy, SciPy, Playwright (tests only). The CNN design follows the common residual 1D-CNN pattern used for ECG; the beat detector follows the Pan-Tompkins idea (band-pass, derivative, squaring, moving integration, threshold).
 

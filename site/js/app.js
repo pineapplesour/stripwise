@@ -129,6 +129,7 @@ function drawMini(canvas) {
 function describe(a, revealed) {
   let t = `${Math.round(a.hp.length / FS)} second ECG strip. ${a.st.beats} beats detected`;
   if (a.st.hr) t += `, heart rate ${Math.round(a.st.hr)} per minute, beat-to-beat change ${Math.round(100 * a.st.irregularity)} percent`;
+  if (revealed && earlyBeats(a).length) t += `, early beats at ${earlyBeats(a).map((x) => x.toFixed(1)).join(", ")} seconds`;
   if (revealed) t += `. Model: ${LONG[a.top]}, ${Math.round(100 * a.probs[a.top])} percent` + (a.top === 2 ? `; strongest evidence at ${a.peakSec.toFixed(1)} seconds` : "; evidence spread across the strip");
   return t + ".";
 }
@@ -155,6 +156,17 @@ function analyse(mv) {
   return { ...out, top, local, peakSec: (peak + 0.5) * 128 / FS, beats, st, hp: highpass(mv) };
 }
 
+// Early beats as the classical detector sees them (independent of the model): an RR interval under 75% of the
+// median. Only for strips with a few isolated early beats; a fast irregular run (e.g. AF) has no single "early" beat.
+function earlyBeats(a) {
+  const rr = a.st.rr || [];
+  if (a.probs[3] >= 0.5 || a.st.hr == null || rr.length < 5) return [];
+  const med = rr.slice().sort((x, y) => x - y)[rr.length >> 1];
+  const e = [];
+  for (let k = 0; k < rr.length; k++) if (rr[k] < 0.75 * med) e.push(a.beats[k + 1] / FS);
+  return e.length > rr.length / 3 ? [] : e;
+}
+
 // probabilities above 99.5% are shown as ">99%", never as a certain "100%"
 const pct = (v) => (v > 0.995 ? ">99%" : v < 0.005 ? "<1%" : `${Math.round(100 * v)}%`);
 // beat numbers come from a classical detector; on strips the model reads as noise they are not trustworthy
@@ -176,7 +188,7 @@ function probBars(p) {
 function irregText(st) {
   if (st.irregularity == null) return ["not enough beats found", ""];
   const r = deck.stats.irregularity;
-  return [`${Math.round(100 * st.irregularity)}%`, `typical normal strip ${Math.round(100 * r.N)}%, typical AF ${Math.round(100 * r.A)}%`];
+  return [`${Math.round(100 * st.irregularity)}%`, `typical strip: normal ${Math.round(100 * r.N)}%, AF ${Math.round(100 * r.A)}%, other ${Math.round(100 * r.O)}% (early beats can raise it)`];
 }
 
 // ---------- practice ----------
@@ -228,7 +240,9 @@ function reveal() {
   // strips it lands within 1 s of an early beat 57-61% of the time, eval/localisation.json). AF, normal and noise are whole-strip patterns.
   const localised = a.top === 2;
   const markHit = mark != null && localised ? Math.abs(mark - a.peakSec) <= 1 : null;
-  session.answers.push({ id: r.id, label, you: choice, model: a.top, markHit });
+  const early = earlyBeats(a);
+  const earlyDist = mark != null && early.length ? Math.min(...early.map((t) => Math.abs(t - mark))) : null;
+  session.answers.push({ id: r.id, label, you: choice, model: a.top, markHit, earlyHit: earlyDist == null ? null : earlyDist <= 0.5 });
   // labels come from the dataset's expert review; a few are debatable, so say so when the model disagrees confidently
   const disputed = !modelRight && mp >= 0.85;
   $("verdict").innerHTML = youRight ? `<span class="good">Correct.</span> It's ${LONG[label].toLowerCase()}.` : `Not quite. It's ${LONG[label].toLowerCase()}.`;
@@ -239,6 +253,8 @@ function reveal() {
     fact("AI model", `${SHORT[a.top]} ${pct(mp)}${mp < UNSURE ? " (unsure)" : ""}`, modelRight ? "good" : "bad", modelRight ? "" : (youRight ? "you beat the model on this one" : "the model got this one wrong too")) +
     probBars(a.probs) +
     beatFacts(a) +
+    (early.length ? fact("Early beats (beat detector)", early.slice(0, 4).map((t) => `${t.toFixed(1)} s`).join(", ") + (early.length > 4 ? ` +${early.length - 4}` : ""), "",
+      earlyDist == null ? "beats that come too soon (RR under 75% of usual); found without the AI" : earlyDist <= 0.5 ? `your mark ${mark.toFixed(1)} s is on one (within 0.5 s)` : `your mark is ${earlyDist.toFixed(1)} s from the nearest`) : "") +
     (localised
       ? fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue",
           mark == null ? "tap the strip next time to compare" : markHit ? `your mark ${mark.toFixed(1)} s: near the AI's strongest step (within 1 s; a coarse region, not one beat)` : `your mark ${mark.toFixed(1)} s: ${Math.abs(mark - a.peakSec).toFixed(1)} s away`)
@@ -266,6 +282,8 @@ function finish() {
     rows += fact(LONG[c], `you ${S.filter((x) => x.you === c).length}/${S.length}`, "", `model ${S.filter((x) => x.model === c).length}/${S.length}`);
   }
   const M = A.filter((x) => x.markHit != null);
+  const E = A.filter((x) => x.earlyHit != null);
+  if (E.length) rows += fact("Your marks on an early beat", `${E.filter((x) => x.earlyHit).length} of ${E.length}`, "", "within 0.5 s of a beat the detector found early");
   if (M.length) rows += fact("Your marks on the AI's spot", `${M.filter((x) => x.markHit).length} of ${M.length}`, "", "within 1 s. The AI's spot is right about 6 times in 10, so treat it as a hint, not an answer key");
   $("scorefacts").innerHTML = rows;
   const miss = [0, 1, 2, 3].map((c) => [c, A.filter((x) => x.label === c && x.you !== c).length]).sort((p, q) => q[1] - p[1])[0];
