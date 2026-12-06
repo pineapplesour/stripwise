@@ -133,8 +133,10 @@ function describe(a, revealed) {
 }
 
 function analyse(mv) {
+  const t0 = performance.now();
   const x = preprocess(mv);
   const out = run(model, x);
+  window.__analyseMs = performance.now() - t0; // read by e2e/smoke.py to report in-browser speed
   const top = out.probs.indexOf(Math.max(...out.probs));
   const T = model.meta.temperature;
   // local class probability at each step: softmax over classes of that step's evidence
@@ -229,7 +231,7 @@ function reveal() {
     fact("Heart rate", a.st.hr ? `${Math.round(a.st.hr)} /min` : "-", "", `${a.st.beats} beats detected`) +
     fact("Beat-to-beat change", irr, "", irrSub) +
     fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue", mark != null ? `your mark ${mark.toFixed(1)} s` : "blue band on the strip");
-  $("learnbody").innerHTML = `<ul>${LEARN[label].map((s) => `<li>${s}</li>`).join("")}${disputed ? `<li>The model is confident in ${SHORT[a.top]} here. Expert labels in this dataset were revised several times, and a few are still debatable. Look again and decide for yourself.</li>` : ""}</ul>`;
+  $("learnbody").innerHTML = `<ul>${LEARN[label].map((s) => `<li>${s}</li>`).join("")}<li>The blue band marks the stretches the model leaned on. Each step looks at about 10 s of signal, so it points to a region, not to one exact beat.</li>${disputed ? `<li>The model is confident in ${SHORT[a.top]} here. Expert labels in this dataset were revised several times, and a few are still debatable. Look again and decide for yourself.</li>` : ""}</ul>`;
   drawStrip($("strip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, mark, peak: a.peakSec });
   $("strip").setAttribute("aria-label", describe(a, true));
   // bring the strongest evidence into view

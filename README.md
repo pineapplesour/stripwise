@@ -32,8 +32,8 @@ ECG (any rate) -> resample to 300 Hz -> high-pass + robust scaling
   -> mean over time -> temperature-scaled softmax -> probabilities     <- the answer
 ```
 
-- **Evidence that is the computation.** The network is fully convolutional and ends in a 1x1 convolution, so it produces class evidence for every 0.43 s step and the final answer is literally the average of those steps (class activation mapping without a post-hoc step). The blue band is that per-step evidence; its receptive field is about 10 s, so each step sees several beats, which is what rhythm needs.
-- **Runs in the browser, no ML runtime.** BatchNorm is folded into the convolutions at export (`ml/export.py`) and a 56-line pure-JavaScript forward pass (`site/js/model.js`) runs the network. A 30 s strip takes about 0.2 s on a laptop CPU (Node, measured over the 60 practice strips). Nothing is sent to a server, so a user's own ECG file never leaves the tab.
+- **Evidence from the computation itself.** The network is fully convolutional and ends in a 1x1 convolution, so it produces class evidence for every 0.43 s step and the final answer is the average of those steps (class activation mapping, no separate post-hoc saliency method). The blue band is that per-step evidence; its receptive field is about 10 s, so each step sees several beats, which is what rhythm needs.
+- **Runs in the browser, no ML runtime.** BatchNorm is folded into the convolutions at export (`ml/export.py`) and a 56-line pure-JavaScript forward pass (`site/js/model.js`) runs the network. A 30 s strip takes about 0.2 s in Chromium on a laptop and about 0.9 s with the CPU throttled 4x to approximate a mid-range phone (measured by `e2e/smoke.py`); not yet measured on real phones. Nothing is sent to a server, so a user's own ECG file never leaves the tab.
 - **Same numbers in Python and in the browser.** `test/parity.test.mjs` runs the browser model on all 60 practice strips and compares it with PyTorch: the largest probability difference is 4e-7, and the top class is identical on all 60.
 - **Classical signal processing alongside.** The RR dots, heart rate and irregularity come from a Pan-Tompkins-style beat detector (`site/js/signal.js`), not from the network, so the student has an independent, checkable view of the rhythm.
 - **Calibrated, and allowed to be unsure.** A temperature (0.7) fitted on the validation split makes the probabilities honest (expected calibration error 0.024 on the test split). Below 60% the app says the model is unsure.
@@ -82,7 +82,7 @@ Run on the test split after each model was frozen (`ml/robustness.py`). Round 1 
 |---|---|---|
 | As recorded | 0.811 / 81% | 0.809 / 86% |
 | Lead reversed (signal inverted) | 0.825 / 85% | 0.818 / 88% |
-| Apple Watch rate round trip (300 -> 512 -> 300 Hz) | 0.811 / 81% | 0.809 / 86% |
+| Resampling round trip 300 -> 512 -> 300 Hz (the Apple Watch rate; not real watch data) | 0.811 / 81% | 0.809 / 86% |
 | Mains hum, 0.1 mV at 60 Hz | 0.816 / 78% | 0.826 / 86% |
 | White noise, SNR 20 dB | 0.817 / 82% | 0.810 / 85% |
 | White noise, SNR 10 dB | 0.800 / 80% | 0.812 / 86% |
@@ -90,9 +90,17 @@ Run on the test split after each model was frozen (`ml/robustness.py`). Round 1 
 | First 10 s only | 0.748 / 71% | 0.764 / 78% |
 | **Baseline wander, 0.5 mV at 0.3 Hz** | **0.683 / 44%** | **0.825 / 84%** |
 
+Real recorded noise from the MIT-BIH Noise Stress Test Database (electrode motion `em`, muscle artefact `ma`, baseline wander `bw`; a random segment added to each test record at the given signal-to-noise power ratio; shipped model, `eval/robustness_nstdb.json`):
+
+| Real noise | SNR 12 dB: score / AF recall | 6 dB | 0 dB |
+|---|---|---|---|
+| Electrode motion | 0.80 / 86% | 0.78 / 85% | 0.75 / 79% |
+| Muscle artefact | 0.81 / 84% | 0.81 / 84% | 0.75 / 71% |
+| Recorded baseline wander | 0.81 / 85% | 0.81 / 86% | 0.81 / 85% |
+
 What these show:
 
-- **Baseline wander was the clear failure, and we fixed it.** In round 1, slow wander like breathing or arm movement (0.3 Hz) got through the 0.24 Hz high-pass filter and AF recall fell from 81% to 44%. Round 2 raised the high-pass to about 0.5 Hz and added synthetic wander to half the training crops; under the same test AF recall is 84% and the clean-signal score is unchanged (0.811 vs 0.809). Caveat: the wander test is now similar to the training augmentation, so it is a weaker test than it was in round 1. Real motion artefacts (electrode pops, muscle noise) remain untested.
+- **Baseline wander was the clear failure, and we fixed it.** In round 1, slow wander like breathing or arm movement (0.3 Hz) got through the 0.24 Hz high-pass filter and AF recall fell from 81% to 44%. Round 2 raised the high-pass to about 0.5 Hz and added synthetic wander to half the training crops; under the same test AF recall is 84% and the clean-signal score is unchanged (0.811 vs 0.809). Caveat: the wander test is now similar to the training augmentation, so it is a weaker test than it was in round 1. Real recorded noise is in the second table: recorded wander leaves the score unchanged even at 0 dB, while electrode motion and muscle noise at 0 dB (noise as strong as the ECG) lower the score to 0.75.
 - **Shorter recordings cost accuracy.** With 10 s instead of 30 s, the score drops from 0.81 to 0.76. The app refuses files under 9 s.
 - **"Other rhythm" is hard and mixed.** 63 of 358 "other" strips are called normal and 27 are called AF; the class mixes ectopic beats, blocks, tachycardia and more, and a single lead often cannot separate them. Frequent early beats in particular can look irregular enough to be called AF (A00252 below).
 - **Noisy strips are the weakest class (F1 0.61)**, partly because there are only 279 of them.
@@ -113,7 +121,7 @@ Real outputs of the shipped model on practice strips (record names from the data
 |---|---|---|---|
 | A00253: 30 s, rate 92/min, RR dots scattered | AF | AF 100% | Band along most of the strip; beat-to-beat change 25% (typical normal strip 2%, typical AF 18%) |
 | A08332: regular rhythm, a pair of early beats at 8.9 and 9.2 s followed by a long pause | Other | Other 98% | Strongest evidence at 9.6 s, on the early pair; the RR dots dip twice and then jump up |
-| A00252: regular rhythm with early beats at 3.8, 8.9, 13.4 and 17.8 s | Other | AF 74% | "The model got this one wrong": repeated early beats make the rhythm look irregular. Beat-to-beat change is only 5%, close to a normal strip, which is the clue a student can use |
+| A00252: regular rhythm with early beats at 3.8, 8.9, 13.4 and 17.8 s | Other | AF 74% | "The model got this one wrong": repeated early beats make the rhythm look irregular. Beat-to-beat change is only 5%, close to a normal strip: a useful hint, though not a rule (that number alone reaches only AF F1 0.55) |
 | A01892: fast (138/min), almost regular, labelled AF | AF | AF 70% | Correct but less sure; beat-to-beat change 12%, between typical normal and AF |
 | A07109: labelled too noisy | Noisy | Noisy 77% | Correct (the round 1 model said Normal 38%, unsure) |
 | `sample-applewatch-format.csv` (record A03792, AF, rewritten as a 512 Hz Apple Health export) | AF | AF 99.8% (shown as 100%) | Resampled to 300 Hz; rate 57/min, beat-to-beat change 26% |
@@ -135,6 +143,7 @@ node eval/stats.mjs DATA > site/data/stats.json && node eval/make_deck.mjs DATA 
 python ml/parity_dump.py runs/s1 site test/fixtures/parity.json && npm test
 python ml/robustness.py DATA runs/s1 eval/robustness.json; node eval/baseline.mjs DATA > eval/baseline.json
 node eval/localisation.mjs DATA > eval/localisation.json
+python ml/robustness.py DATA runs/s1 eval/robustness_nstdb.json NSTDB   # NSTDB = em/ma/bw from physionet.org/content/nstdb
 # beat detector: MIT-BIH Arrhythmia Database into MITDB/, then
 python ml/mitdb.py MITDB && node eval/beats_mitdb.mjs MITDB > eval/beats_mitdb.json
 ```
@@ -152,6 +161,7 @@ Pre-existing and used as is: the PhysioNet 2017 and MIT-BIH datasets, PyTorch, N
 ## Credits and licenses
 
 - Recordings and labels: Clifford GD, Liu C, Moody B, Lehman LH, Silva I, Li Q, Johnson AE, Mark RG. *AF Classification from a Short Single Lead ECG Recording: the PhysioNet/Computing in Cardiology Challenge 2017.* Computing in Cardiology 2017. Data from PhysioNet (Goldberger et al., Circulation 2000), Open Data Commons Attribution License v1.0. The 60 practice strips in `site/data/deck.json` and the sample file are taken from this dataset (test split).
+- Real noise for stress tests: Moody GB, Muldrow WE, Mark RG. *A noise stress test for arrhythmia detectors.* Computers in Cardiology 1984. MIT-BIH Noise Stress Test Database, PhysioNet, ODC-By 1.0. Not redistributed here.
 - Beat annotations for testing: Moody GB, Mark RG. *The impact of the MIT-BIH Arrhythmia Database.* IEEE EMB Magazine 2001. PhysioNet, ODC-By 1.0. Not redistributed here.
 - Code: MIT license.
 

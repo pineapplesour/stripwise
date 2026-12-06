@@ -103,3 +103,4 @@ canvas { display: block; border-radius: 10px; background: #fff; touch-action: pa
   .barrow { grid-template-columns: 80px 1fr 40px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.fine a { color: var(--sub); }

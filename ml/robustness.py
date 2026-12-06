@@ -1,6 +1,8 @@
 """Stress tests on the held-out test split (each run once, after the model was frozen).
 
-usage: CUDA_VISIBLE_DEVICES= python ml/robustness.py DATA_DIR RUN_DIR OUT_JSON
+usage: CUDA_VISIBLE_DEVICES= python ml/robustness.py DATA_DIR RUN_DIR OUT_JSON [NSTDB_DIR]
+With NSTDB_DIR (MIT-BIH Noise Stress Test Database: em, ma, bw records), real recorded electrode-motion,
+muscle and baseline-wander noise is added at a given SNR (signal power / noise power over the record).
 """
 import sys, os, json
 import numpy as np
@@ -8,6 +10,7 @@ import torch
 from common import preprocess, split_of, Net, FS
 
 DATA, RUN, OUT = sys.argv[1:4]
+NST = sys.argv[4] if len(sys.argv) > 4 else None
 torch.set_num_threads(8)
 rng = np.random.default_rng(0)
 z = np.load(os.path.join(DATA, "cinc2017.npz"))
@@ -82,6 +85,31 @@ tests = {
     "first 10 s only": lambda x: x[:10 * FS],
     "first 15 s only": lambda x: x[:15 * FS],
 }
+
+
+def read_212_ch0(path):
+    b = np.fromfile(path, np.uint8).reshape(-1, 3).astype(np.int32)
+    s0 = b[:, 0] | ((b[:, 1] & 0x0F) << 8)
+    s0[s0 > 2047] -= 4096
+    return s0 / 200.0  # mV (gain 200 adu/mV, zero 0)
+
+
+def real_noise(kind, snr_db):
+    nz = lin_resample(read_212_ch0(os.path.join(NST, kind + ".dat")), 360, 300)
+    nz = nz - nz.mean()
+    def f(x):
+        st = rng.integers(0, len(nz) - len(x)); seg = nz[st:st + len(x)]
+        seg = seg - seg.mean()
+        ps = np.mean((x - x.mean()) ** 2); pn = np.mean(seg ** 2)
+        return x + seg * np.sqrt(ps / (pn * 10 ** (snr_db / 10)))
+    return f
+
+
+if NST:
+    tests = {}  # only the real-noise tests
+    for kind, name in [("em", "electrode motion"), ("ma", "muscle artefact"), ("bw", "recorded baseline wander")]:
+        for snr in (12, 6, 0):
+            tests[f"real {name} (NSTDB {kind}), SNR {snr} dB"] = real_noise(kind, snr)
 res = {"n_test": len(test), "class_counts": np.bincount(y, minlength=4).tolist(), "temperature": T, "tests": {}}
 for k, fn in tests.items():
     res["tests"][k] = summary(probs(fn)); print(k, {a: round(b, 3) if isinstance(b, float) else b for a, b in res["tests"][k].items()}, flush=True)
