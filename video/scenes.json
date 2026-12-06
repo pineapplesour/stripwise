@@ -13,7 +13,7 @@
  },
  {
   "id": "reveal",
-  "say": "Now three readings side by side: mine, the expert label, and a small neural network running in this browser tab. The blue band is where the model found its evidence. It is not a separate explanation: the model's answer is literally the average of these steps."
+  "say": "Now three readings side by side: mine, the expert label, and a small neural network running in this browser tab. The blue band shows how strongly each stretch of the strip points to the model's answer. The answer is the average of that per-step evidence, so the band comes from the model's own computation, not from a separate explainer."
  },
  {
   "id": "rr",
@@ -21,7 +21,7 @@
  },
  {
   "id": "ectopic",
-  "say": "Next strip: a regular rhythm with a pair of early beats. The model calls it other rhythm, and its strongest evidence sits at nine point six seconds, right on that pair, where the RR dots dip and then jump up. On held-out strips like this, the marker lands within a second of an early beat sixty-one percent of the time."
+  "say": "Next strip: a regular rhythm with a pair of early beats. I mark where I see them. The model calls it other rhythm, and its strongest evidence sits at nine point six seconds, the same spot as my mark. On held-out strips like this, it lands within a second of an early beat sixty-one percent of the time."
  },
  {
   "id": "wrong",
@@ -37,7 +37,7 @@
  },
  {
   "id": "tests",
-  "say": "On almost thirteen hundred held-out recordings it scores point eight one on the challenge metric, against point five five for a classical rule on AF. Stress tests found a real failure: slow baseline wander cut AF recall to forty-four percent. A higher filter cutoff and wander augmentation brought it back to eighty-four, with the clean score unchanged."
+  "say": "On almost thirteen hundred held-out recordings it scores point eight one on the challenge metric, against point five five for a classical rule on AF. Stress tests found a real failure: slow baseline wander cut AF recall to forty-four percent. A higher filter cutoff and wander augmentation brought it back to eighty-four, and the clean score stayed at point eight one. Real recorded electrode-motion noise as strong as the signal still costs about six points."
  },
  {
   "id": "close",

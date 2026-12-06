@@ -97,7 +97,7 @@ CARD = """<html><body style="margin:0;height:100vh;display:flex;align-items:cent
 TITLE = CARD % """<div style="font-size:26px;font-weight:700;color:#3182f6;margin-bottom:24px">Stripwise</div>
 <div style="font-size:60px;font-weight:800;line-height:1.15;letter-spacing:-.03em">Read the strip first.<br><span style="color:#3182f6">Then see where the AI looked.</span></div>
 <div style="font-size:22px;color:#6b7684;margin-top:26px">A practice tool for single-lead ECG rhythm strips. For learning, not diagnosis.</div>"""
-ROWS = [("As recorded", "0.81 / 81%", "0.81 / 86%"), ("Lead reversed", "0.83 / 85%", "0.82 / 88%"), ("300 → 512 → 300 Hz", "0.81 / 81%", "0.81 / 86%"), ("White noise, SNR 10 dB", "0.80 / 80%", "0.81 / 86%"), ("First 10 s only", "0.75 / 71%", "0.76 / 78%"), ("Baseline wander 0.5 mV, 0.3 Hz", "0.68 / 44%", "0.83 / 84%")]
+ROWS = [("As recorded", "0.81 / 81%", "0.81 / 86%"), ("Lead reversed", "0.83 / 85%", "0.82 / 88%"), ("300 → 512 → 300 Hz", "0.81 / 81%", "0.81 / 86%"), ("White noise, SNR 10 dB", "0.80 / 80%", "0.81 / 86%"), ("First 10 s only", "0.75 / 71%", "0.76 / 78%"), ("Real electrode motion, SNR 0 dB", "not run", "0.75 / 79%"), ("Baseline wander 0.5 mV, 0.3 Hz", "0.68 / 44%", "0.83 / 84%")]
 TESTS = CARD % ("""<div style="font-size:40px;font-weight:800;letter-spacing:-.02em;margin-bottom:8px">Held-out test: 1,277 recordings</div>
 <div style="font-size:22px;color:#6b7684;margin-bottom:26px">Challenge score (mean F1 of normal, AF, other). Score / AF recall. Classical RR rule on AF: F1 0.55. CNN: 0.77.</div>
 <table style="font-size:24px;border-collapse:collapse;width:100%%;background:#f2f4f6;border-radius:18px"><tr style="color:#6b7684;font-size:18px"><td style="padding:14px 22px">Condition</td><td>Round 1 model</td><td>Shipped model</td></tr>""" +
@@ -142,7 +142,7 @@ with sync_playwright() as p:
 
     def reveal(tick):
         click(pg, "#check", tick, pause=1.5)
-        move(pg, "#strip", tick, dx=pg.evaluate("20.7*100 - document.getElementById('scroller').scrollLeft"), dy=185); wait(4.0, tick)
+        move(pg, "#strip", tick, dx=600, dy=185); wait(4.0, tick)
         scroll_to(pg, 300, tick); move(pg, "#facts .fact:nth-of-type(3)", tick)
     scene(pg, "reveal", reveal)
 
@@ -156,6 +156,7 @@ with sync_playwright() as p:
     def ectopic(tick):
         scroll_to(pg, 0, tick, 0.4)
         click(pg, "#next", tick, pause=1.0)
+        click(pg, "#strip", tick, pause=0.6, dx=915, dy=110)
         click(pg, '.opt[data-c="2"]', tick, pause=0.4)
         click(pg, "#check", tick, pause=2.0)
         move(pg, "#strip", tick, dx=pg.evaluate("9.6*100 - document.getElementById('scroller').scrollLeft"), dy=190)

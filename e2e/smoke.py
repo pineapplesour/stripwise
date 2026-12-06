@@ -20,7 +20,7 @@ with sync_playwright() as p:
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.goto(BASE); pg.wait_for_load_state("networkidle")
         pg.screenshot(path=f"{OUT}/{name}-1-home.png")
-        pg.click("#start"); pg.wait_for_selector("#strip")
+        pg.click("#start"); pg.wait_for_function("document.getElementById('strip').getAttribute('aria-label') !== 'ECG strip'")
         pg.wait_for_timeout(300)
         # mark the strip, choose AF, check
         box = pg.locator("#strip").bounding_box()

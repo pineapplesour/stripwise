@@ -18,10 +18,18 @@ Stripwise turns a public dataset of 8,528 real single-lead recordings into a pra
 
 1. **Commit first.** You answer before you see anything. Optionally tap the strip where you see the sign.
 2. **Compare three readings.** Your answer, the dataset's expert label, and the model's probabilities.
-3. **See the evidence on the strip.** A blue band marks the stretches that pushed the model to its answer, and a triangle marks its single strongest moment (next to your tap, if you made one). An overview of the whole 30 s sits above the paper; tap or drag it to jump, which matters on a phone where only a few seconds fit on screen.
+3. **See the evidence on the strip.** A blue band marks the stretches that pushed the model to its answer. For "other rhythm" (early beats, pauses: local events) a triangle marks its single strongest moment and your tap is scored against it ("same spot" within 1 s); for AF, normal and noise the app says the evidence is spread across the strip. An overview of the whole 30 s sits above the paper; tap or drag it to jump, which matters on a phone where only a few seconds fit on screen.
 4. **Check it by eye.** Under the trace, the time between beats (RR interval) is plotted as dots aligned with each beat, with the heart rate and a beat-to-beat irregularity number compared with typical normal and AF strips from the training set.
 5. **Session summary.** Your score and the model's score on the same 20 strips, per rhythm. Strips you have not seen come first next time. A teacher can share a fixed set as a link: `https://stripwise.pages.dev/?strips=A00253,A08332,A00252`.
-6. **Accessible text.** The strip canvas carries a text summary (rate, irregularity, model answer, strongest-evidence time) for screen readers; options can be picked with keys 1-4 and Enter.
+6. **Accessible:** see below.
+
+## Accessibility
+
+- Keyboard only: keys 1-4 pick a rhythm, Enter checks, focus then moves to "Next strip" so Enter continues; every control is a native button.
+- Screen readers: the strip canvas has a text summary (duration, beats, rate, beat-to-beat change, and after checking the model's answer and evidence).
+- Right and wrong are said in words ("Correct." / "Not quite.", "the model got this one wrong"), not by colour alone.
+- Text contrast: all text colours meet WCAG AA 4.5:1 on their backgrounds (e.g. secondary grey #5d6673 on #f2f4f6 is 5.3:1, accent text #1b64da on white 5.4:1); the white-on-blue main button uses 19 px bold (large text, 3.7:1 against a 3:1 requirement).
+- Mobile: tested at 390 px; the overview map replaces horizontal hunting.
 
 ## How the AI works
 
@@ -70,6 +78,8 @@ When the model is at least 60% sure (91% of strips) it is right 88% of the time;
 
 On test strips labelled "other rhythm" that the model also calls "other" and that contain isolated early beats (found by the classical detector, not the model: an RR interval under 75% of the median), the strongest-evidence step lands within 1 s of an early beat in **61%** of 160 strips. A uniformly random time would land there in 21%. Median distance to the nearest early beat: 0.53 s. So the marker usually points at the event that makes the strip abnormal, but not always, and not to the exact beat. `eval/localisation.mjs`.
 
+For AF, normal rhythm and noise the evidence is spread over most of the strip (the pattern *is* the whole strip), so the app only shows a single "strongest evidence" spot, and only scores the student's tap against it, when the model reads the strip as "other rhythm". For the other classes it says "spread across the strip".
+
 ### Beat detector
 
 Checked against cardiologist beat annotations in the MIT-BIH Arrhythmia Database (45 records with lead MLII, 99,404 beats, cut into the same 30 s windows the app sees): **sensitivity 98.3%, positive predictivity 99.5%**. Worst records: 228 and 208 (sensitivity 87%, many ventricular beats of changing shape) and 207 (PPV 86%, long runs of flutter and bundle branch block). `eval/beats_mitdb.mjs`.
@@ -101,10 +111,11 @@ Real recorded noise from the MIT-BIH Noise Stress Test Database (electrode motio
 What these show:
 
 - **Baseline wander was the clear failure, and we fixed it.** In round 1, slow wander like breathing or arm movement (0.3 Hz) got through the 0.24 Hz high-pass filter and AF recall fell from 81% to 44%. Round 2 raised the high-pass to about 0.5 Hz and added synthetic wander to half the training crops; under the same test AF recall is 84% and the clean-signal score is unchanged (0.811 vs 0.809). Caveat: the wander test is now similar to the training augmentation, so it is a weaker test than it was in round 1. Real recorded noise is in the second table: recorded wander leaves the score unchanged even at 0 dB, while electrode motion and muscle noise at 0 dB (noise as strong as the ECG) lower the score to 0.75.
+- **Lead reversal costs a little.** The shipped model scores 0.818 on inverted leads (round 1: 0.825), slightly below its clean score; the wander fix did not come for free everywhere.
 - **Shorter recordings cost accuracy.** With 10 s instead of 30 s, the score drops from 0.81 to 0.76. The app refuses files under 9 s.
 - **"Other rhythm" is hard and mixed.** 63 of 358 "other" strips are called normal and 27 are called AF; the class mixes ectopic beats, blocks, tachycardia and more, and a single lead often cannot separate them. Frequent early beats in particular can look irregular enough to be called AF (A00252 below).
 - **Noisy strips are the weakest class (F1 0.61)**, partly because there are only 279 of them.
-- **Labels are not ground truth.** The dataset's labels were revised twice after the challenge; some strips the model gets "wrong" with high confidence look debatable. The app says so when the model confidently disagrees.
+- **Labels are not ground truth.** The dataset's labels were revised after the challenge (we use version 3, `REFERENCE-v3.csv`), so some may still be wrong. When the model confidently disagrees, the app asks the student to look again rather than trusting either side. We did not re-review labels ourselves.
 - **Not validated on Apple Watch recordings.** The rate round trip is harmless, but we have no labelled watch data, so the "own file" screen is explicitly a demonstration.
 - **No user study yet.** Whether seeing the evidence band makes students better at reading new strips is the main open question; we have not tested it with people.
 
@@ -112,6 +123,7 @@ What these show:
 
 - `npm test` (Node 20+, also run by GitHub Actions on every push): parity of the browser model with PyTorch on all 60 practice strips; beat detector and irregularity on synthetic regular, irregular and inverted rhythms; Apple Health CSV, plain CSV and unit detection; rejection of non-ECG files.
 - `e2e/smoke.py`: Playwright drives the deployed site on desktop (1440 px) and mobile (390 px) through a full 20-strip session, the overview map and the own-file screen, failing on any console error. The screenshots come from this script.
+- `e2e/contrast.py`: measures the WCAG contrast of every visible text element on every screen (109 elements) and fails under AA; all pass.
 
 ## Representative inputs and outputs
 

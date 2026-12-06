@@ -128,7 +128,7 @@ function drawMini(canvas) {
 function describe(a, revealed) {
   let t = `${Math.round(a.hp.length / FS)} second ECG strip. ${a.st.beats} beats detected`;
   if (a.st.hr) t += `, heart rate ${Math.round(a.st.hr)} per minute, beat-to-beat change ${Math.round(100 * a.st.irregularity)} percent`;
-  if (revealed) t += `. Model: ${LONG[a.top]}, ${Math.round(100 * a.probs[a.top])} percent; strongest evidence at ${a.peakSec.toFixed(1)} seconds`;
+  if (revealed) t += `. Model: ${LONG[a.top]}, ${Math.round(100 * a.probs[a.top])} percent` + (a.top === 2 ? `; strongest evidence at ${a.peakSec.toFixed(1)} seconds` : "; evidence spread across the strip");
   return t + ".";
 }
 
@@ -218,7 +218,11 @@ function loadStrip() {
 function reveal() {
   const r = cur.rec, a = cur.a, label = r.label, mp = a.probs[a.top];
   const youRight = choice === label, modelRight = a.top === label;
-  session.answers.push({ id: r.id, label, you: choice, model: a.top });
+  // A single "strongest spot" is meaningful for "other rhythm" (early beats and pauses are local events; on held-out
+  // strips it lands within 1 s of an early beat 61% of the time). AF, normal and noise are whole-strip patterns.
+  const localised = a.top === 2;
+  const markHit = mark != null && localised ? Math.abs(mark - a.peakSec) <= 1 : null;
+  session.answers.push({ id: r.id, label, you: choice, model: a.top, markHit });
   // labels come from the dataset's expert review; a few are debatable, so say so when the model disagrees confidently
   const disputed = !modelRight && mp >= 0.85;
   $("verdict").innerHTML = youRight ? `<span class="good">Correct.</span> It's ${LONG[label].toLowerCase()}.` : `Not quite. It's ${LONG[label].toLowerCase()}.`;
@@ -230,13 +234,16 @@ function reveal() {
     probBars(a.probs) +
     fact("Heart rate", a.st.hr ? `${Math.round(a.st.hr)} /min` : "-", "", `${a.st.beats} beats detected`) +
     fact("Beat-to-beat change", irr, "", irrSub) +
-    fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue", mark != null ? `your mark ${mark.toFixed(1)} s` : "blue band on the strip");
+    (localised
+      ? fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue",
+          mark == null ? "tap the strip next time to compare" : markHit ? `your mark ${mark.toFixed(1)} s: same spot` : `your mark ${mark.toFixed(1)} s: ${Math.abs(mark - a.peakSec).toFixed(1)} s apart`)
+      : fact("Evidence", "spread across the strip", "blue", `${SHORT[a.top]} is a whole-strip pattern, not one spot`));
   $("learnbody").innerHTML = `<ul>${LEARN[label].map((s) => `<li>${s}</li>`).join("")}<li>The blue band marks the stretches the model leaned on. Each step looks at about 10 s of signal, so it points to a region, not to one exact beat.</li>${disputed ? `<li>The model is confident in ${SHORT[a.top]} here. Expert labels in this dataset were revised several times, and a few are still debatable. Look again and decide for yourself.</li>` : ""}</ul>`;
-  drawStrip($("strip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, mark, peak: a.peakSec });
+  drawStrip($("strip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, mark, peak: localised ? a.peakSec : null });
   $("strip").setAttribute("aria-label", describe(a, true));
   // bring the strongest evidence into view
   const sc = $("scroller");
-  sc.scrollTo({ left: Math.max(0, a.peakSec * PXS - sc.clientWidth / 2), behavior: "smooth" });
+  sc.scrollTo({ left: localised ? Math.max(0, a.peakSec * PXS - sc.clientWidth / 2) : 0, behavior: "smooth" });
   $("taphint").hidden = true;
   $("ask").hidden = true; $("reveal").hidden = false;
   const seen = new Set(JSON.parse(localStorage.getItem("sw-seen") || "[]")); seen.add(r.id);
@@ -253,6 +260,8 @@ function finish() {
     if (!S.length) continue;
     rows += fact(LONG[c], `you ${S.filter((x) => x.you === c).length}/${S.length}`, "", `model ${S.filter((x) => x.model === c).length}/${S.length}`);
   }
+  const M = A.filter((x) => x.markHit != null);
+  if (M.length) rows += fact("Your marks on the AI's spot", `${M.filter((x) => x.markHit).length} of ${M.length}`, "", "within 1 s, on strips the AI read as other rhythm");
   $("scorefacts").innerHTML = rows;
   const miss = [0, 1, 2, 3].map((c) => [c, A.filter((x) => x.label === c && x.you !== c).length]).sort((p, q) => q[1] - p[1])[0];
   $("scorenote").textContent = miss[1] ? `Most missed: ${LONG[miss[0]].toLowerCase()}. Strips you haven't seen come first next time.` : "No misses. Strips you haven't seen come first next time.";
@@ -271,14 +280,14 @@ async function analyseOwn(text, name) {
     const a = analyse(mv), mp = a.probs[a.top];
     $("ownmeta").textContent = `${name}: ${f.source}, ${f.fs} Hz${f.fs !== FS ? " resampled to 300" : ""}, ${Math.round(mv.length / FS)} s${cut}`;
     $("ownout").hidden = false;
-    drawStrip($("ownstrip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, peak: a.peakSec });
+    drawStrip($("ownstrip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, peak: a.top === 2 ? a.peakSec : null });
     $("ownstrip").setAttribute("aria-label", describe(a, true));
     $("ownverdict").innerHTML = mp < UNSURE ? `The model is unsure about this one.` : `The model reads this as <span class="accent">${LONG[a.top].toLowerCase()}</span>.`;
     const [irr, irrSub] = irregText(a.st);
     $("ownfacts").innerHTML = probBars(a.probs) +
       fact("Heart rate", a.st.hr ? `${Math.round(a.st.hr)} /min` : "-", "", `${a.st.beats} beats detected`) +
       fact("Beat-to-beat change", irr, "", irrSub) +
-      fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue");
+      (a.top === 2 ? fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue") : fact("Evidence", "spread across the strip", "blue", "a whole-strip pattern"));
     $("ownout").hidden = false;
   } catch (e) {
     $("err").textContent = e.message; $("err").hidden = false;
