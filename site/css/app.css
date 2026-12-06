@@ -47,6 +47,10 @@ code { background: var(--surface); padding: 1px 6px; border-radius: 6px; font-si
 .striphead { display: flex; justify-content: space-between; gap: 12px; padding: 0 16px 10px; font-size: 15px; color: var(--sub); font-weight: 600; }
 .hint { color: var(--mute); font-weight: 500; text-align: right; }
 .scroller { overflow-x: auto; overflow-y: hidden; padding: 0 16px 8px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.mini { display: block; width: calc(100% - 32px); height: 52px; margin: 0 16px 10px; border-radius: 10px; background: #fff; cursor: pointer; touch-action: none; }
+.scrollwrap { position: relative; }
+.rraxis { position: absolute; left: 16px; top: 0; pointer-events: none; }
+.rraxis i { position: absolute; left: 0; font: 600 11px/1 system-ui, sans-serif; font-style: normal; color: #6b7684; background: rgba(242,244,246,.92); padding: 2px 5px; border-radius: 0 4px 4px 0; white-space: nowrap; }
 canvas { display: block; border-radius: 10px; background: #fff; touch-action: pan-x; }
 
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }

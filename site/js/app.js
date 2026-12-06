@@ -36,7 +36,7 @@ function drawStrip(canvas, mv, opts = {}) {
   for (let y = 0; y <= STRIP_H; y += 4) { g.fillStyle = y % 20 === 0 ? "#f4b9bc" : "#fbe3e4"; g.fillRect(0, y, W, 1); }
   // second ticks
   g.fillStyle = "#8b95a1"; g.font = "12px system-ui, sans-serif";
-  for (let s = 0; s <= dur; s += 5) g.fillText(s + " s", s * PXS + 3, STRIP_H + RR_H + 14);
+  for (let s = 0; s <= dur; s += 1) g.fillText(s % 5 === 0 ? s + " s" : String(s), s * PXS + 3, STRIP_H + RR_H + 14);
 
   const y0 = STRIP_H * 0.58;
   const ys = (v) => Math.max(2, Math.min(STRIP_H - 2, y0 - v * PXMV));
@@ -65,10 +65,7 @@ function drawStrip(canvas, mv, opts = {}) {
   for (const v of [0.5, 1.0, 1.5]) {
     const yy = top + h - ((v - 0.3) / 1.3) * h;
     g.fillStyle = "#e5e8eb"; g.fillRect(0, Math.round(yy), W, 1);
-    g.fillStyle = "#8b95a1";
-    for (let x = 0; x < W; x += 1000) g.fillText(v.toFixed(1) + " s", x + 6, yy - 3);
   }
-  g.fillStyle = "#4e5968"; g.fillText("Time between beats (RR)", 6, top + h + 2);
   const rr = opts.rr || [], beats = opts.beats || [];
   const ry = (v) => top + h - Math.max(0, Math.min(1, (v - 0.3) / 1.3)) * h;
   g.fillStyle = "#4e5968";
@@ -84,6 +81,55 @@ function drawStrip(canvas, mv, opts = {}) {
     g.fillStyle = "#3182f6";
     g.beginPath(); g.moveTo(opts.peak * PXS - 7, STRIP_H); g.lineTo(opts.peak * PXS + 7, STRIP_H); g.lineTo(opts.peak * PXS, STRIP_H - 11); g.fill();
   }
+  canvas._view = { mv, opts };
+  drawMini(canvas);
+}
+
+// Whole-strip overview above the paper: the trace, the model's evidence once revealed, and the visible window.
+// Tap or drag on it to move the strip.
+function drawMini(canvas) {
+  const mini = document.getElementById(canvas.id + "Mini"), v = canvas._view;
+  if (!mini || !v || !mini.clientWidth) return;
+  const sc = canvas.parentElement, W = mini.clientWidth, H = mini.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (mini.width !== W * dpr) { mini.width = W * dpr; mini.height = H * dpr; }
+  const g = mini.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const n = v.mv.length, per = n / W;
+  if (v.opts.local) {
+    const L = v.opts.local;
+    for (let x = 0; x < W; x++) {
+      const a = Math.max(0, (L[Math.min(L.length - 1, Math.floor((x * per) / 128))] - 0.25) / 0.75);
+      if (a > 0) { g.fillStyle = `rgba(49,130,246,${(0.85 * a).toFixed(3)})`; g.fillRect(x, H - 6, 1, 6); }
+    }
+  }
+  g.strokeStyle = "#4e5968"; g.lineWidth = 1; g.beginPath();
+  for (let x = 0; x < W; x++) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = Math.floor(x * per); i < Math.min(n, Math.floor((x + 1) * per)); i++) { if (v.mv[i] < lo) lo = v.mv[i]; if (v.mv[i] > hi) hi = v.mv[i]; }
+    const y = (u) => Math.max(1, Math.min(H - 8, (H - 6) * 0.6 - u * 12));
+    g.moveTo(x + 0.5, y(hi)); g.lineTo(x + 0.5, y(lo) + 0.5);
+  }
+  g.stroke();
+  const vw = (sc.clientWidth / canvas.clientWidth) * W, vx = (sc.scrollLeft / canvas.clientWidth) * W;
+  g.fillStyle = "rgba(49,130,246,.10)"; g.fillRect(vx, 0, vw, H);
+  g.strokeStyle = "#3182f6"; g.lineWidth = 2; g.strokeRect(vx + 1, 1, Math.max(4, vw - 2), H - 2);
+  if (!mini._wired) {
+    mini._wired = true;
+    const go = (e) => { const r = mini.getBoundingClientRect(); const f = (e.clientX - r.left) / r.width; sc.scrollLeft = f * canvas.clientWidth - sc.clientWidth / 2; };
+    let down = false;
+    mini.addEventListener("pointerdown", (e) => { down = true; mini.setPointerCapture(e.pointerId); go(e); });
+    mini.addEventListener("pointermove", (e) => { if (down) go(e); });
+    mini.addEventListener("pointerup", () => { down = false; });
+    sc.addEventListener("scroll", () => drawMini(canvas), { passive: true });
+    window.addEventListener("resize", () => drawMini(canvas));
+  }
+}
+
+function describe(a, revealed) {
+  let t = `${Math.round(a.hp.length / FS)} second ECG strip. ${a.st.beats} beats detected`;
+  if (a.st.hr) t += `, heart rate ${Math.round(a.st.hr)} per minute, beat-to-beat change ${Math.round(100 * a.st.irregularity)} percent`;
+  if (revealed) t += `. Model: ${LONG[a.top]}, ${Math.round(100 * a.probs[a.top])} percent; strongest evidence at ${a.peakSec.toFixed(1)} seconds`;
+  return t + ".";
 }
 
 function analyse(mv) {
@@ -162,8 +208,9 @@ function loadStrip() {
   for (const o of document.querySelectorAll(".opt")) o.setAttribute("aria-checked", "false");
   $("check").disabled = true;
   $("ask").hidden = false; $("reveal").hidden = true; $("learn").open = false;
-  drawStrip($("strip"), cur.a.hp, { beats: cur.a.beats, rr: cur.a.st.rr });
   $("scroller").scrollLeft = 0;
+  drawStrip($("strip"), cur.a.hp, { beats: cur.a.beats, rr: cur.a.st.rr });
+  $("strip").setAttribute("aria-label", describe(cur.a, false));
 }
 
 function reveal() {
@@ -184,6 +231,7 @@ function reveal() {
     fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue", mark != null ? `your mark ${mark.toFixed(1)} s` : "blue band on the strip");
   $("learnbody").innerHTML = `<ul>${LEARN[label].map((s) => `<li>${s}</li>`).join("")}${disputed ? `<li>The model is confident in ${SHORT[a.top]} here. Expert labels in this dataset were revised several times, and a few are still debatable. Look again and decide for yourself.</li>` : ""}</ul>`;
   drawStrip($("strip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, mark, peak: a.peakSec });
+  $("strip").setAttribute("aria-label", describe(a, true));
   // bring the strongest evidence into view
   const sc = $("scroller");
   sc.scrollTo({ left: Math.max(0, a.peakSec * PXS - sc.clientWidth / 2), behavior: "smooth" });
@@ -220,7 +268,9 @@ async function analyseOwn(text, name) {
     if (mv.length < 9 * FS) throw new Error("The recording is shorter than 9 seconds; the model needs at least 9.");
     const a = analyse(mv), mp = a.probs[a.top];
     $("ownmeta").textContent = `${name}: ${f.source}, ${f.fs} Hz${f.fs !== FS ? " resampled to 300" : ""}, ${Math.round(mv.length / FS)} s${cut}`;
+    $("ownout").hidden = false;
     drawStrip($("ownstrip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, peak: a.peakSec });
+    $("ownstrip").setAttribute("aria-label", describe(a, true));
     $("ownverdict").innerHTML = mp < UNSURE ? `The model is unsure about this one.` : `The model reads this as <span class="accent">${LONG[a.top].toLowerCase()}</span>.`;
     const [irr, irrSub] = irregText(a.st);
     $("ownfacts").innerHTML = probBars(a.probs) +

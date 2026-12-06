@@ -18,7 +18,9 @@ torch.manual_seed(SEED); np.random.seed(SEED)
 
 z = np.load(os.path.join(DATA, "cinc2017.npz"))
 raw, offs, names, labels = z["raw"], z["offs"], z["names"], z["labels"]
-X = [preprocess(raw[offs[i]:offs[i + 1]]) for i in range(len(names))]
+RAW = [raw[offs[i]:offs[i + 1]].astype(np.float32) for i in range(len(names))]   # ADC units (1000 per mV)
+X = [preprocess(r) for r in RAW]                                                  # clean, for validation/test
+WANDER = float(os.environ.get("WANDER", "0.5"))  # probability of adding synthetic baseline wander to a training crop
 sp = np.array([split_of(n) for n in names])
 idx = {s: np.where(sp == s)[0] for s in ["train", "val", "test"]}
 print({s: (len(v), np.bincount(labels[v], minlength=4).tolist()) for s, v in idx.items()}, flush=True)
@@ -31,9 +33,18 @@ w = torch.tensor((cnt.sum() / cnt) ** 0.5, dtype=torch.float32); w = w / w.mean(
 def batch(ids):
     xb = np.zeros((len(ids), 1, CROP), np.float32); mb = np.zeros((len(ids), CROP), bool)
     for j, i in enumerate(ids):
-        x = X[i]
-        if len(x) > CROP:
-            s = np.random.randint(0, len(x) - CROP + 1); x = x[s:s + CROP]
+        r = RAW[i]
+        if len(r) > CROP:
+            s = np.random.randint(0, len(r) - CROP + 1); r = r[s:s + CROP]
+        r = r.astype(np.float64)
+        if np.random.rand() < WANDER:
+            # breathing / movement: 1-2 slow sinusoids (0.05-0.7 Hz, up to 1 mV) plus an occasional step
+            t = np.arange(len(r)) / FS
+            for _ in range(np.random.randint(1, 3)):
+                r = r + 1000 * np.random.uniform(0, 1.0) * np.sin(2 * np.pi * np.random.uniform(0.05, 0.7) * t + np.random.uniform(0, 6.3))
+            if np.random.rand() < 0.2:
+                r = r + 1000 * np.random.uniform(-1, 1) * (t > np.random.uniform(0, t[-1]))
+        x = preprocess(r)
         x = x * np.float32(np.exp(np.random.uniform(-0.25, 0.25)))
         if np.random.rand() < 0.2:
             x = -x

@@ -1,13 +1,46 @@
 [
- {"id": "title", "say": "Rhythm strips are taught with a few clean textbook pictures. Real single-lead strips, from watches and phones, look like this. Stripwise is a practice tool for reading them."},
- {"id": "home", "say": "Twenty real recordings from a public dataset of eight and a half thousand. The rule is simple: you read the strip first."},
- {"id": "ask", "say": "Here is thirty seconds of one lead. The beats look uneven. I pick atrial fibrillation, and tap the strip where I see it."},
- {"id": "reveal", "say": "Now three readings side by side: mine, the expert label, and a small neural network running in this browser tab. The blue band is where the model found its evidence. It is not a separate explanation: the model's answer is literally the average of these steps."},
- {"id": "rr", "say": "Under the trace, a classical beat detector plots the time between beats. In atrial fibrillation the dots scatter. The beat-to-beat change is twenty-six percent, against two percent for a typical normal strip in the training data."},
- {"id": "ectopic", "say": "Next strip: a regular rhythm with early beats. The model calls it other rhythm, and its strongest evidence lands at thirteen point four seconds, exactly on an early beat, where the RR dots dip and jump back."},
- {"id": "wrong", "say": "It is not always right. This fast, almost regular strip is labelled atrial fibrillation, and the model says other. Stripwise shows that plainly, so the student learns where the model is weak too."},
- {"id": "result", "say": "At the end, your score and the model's score on the same strips, per rhythm. Strips you have not seen come first next time."},
- {"id": "own", "say": "You can also open your own ECG file, for example an Apple Watch export. It is read and analysed in the tab, nothing is uploaded. This sample is a dataset record rewritten in the Apple format. It is a learning tool, not a diagnosis."},
- {"id": "tests", "say": "On almost thirteen hundred held-out recordings it scores point eight one on the challenge metric, against point five six for a classical rule on AF. We stress-tested it: inverted leads and resampling are fine, but slow baseline wander cuts AF recall from eighty-one to forty-four percent. That is the failure we fix next."},
- {"id": "close", "say": "Stripwise. Read the strip first, then see where the AI looked. Code, data sources and every test are linked in the description."}
+ {
+  "id": "title",
+  "say": "Rhythm strips are taught with a few clean textbook pictures. Real single-lead strips, from watches and phones, look like this. Stripwise is a practice tool for reading them."
+ },
+ {
+  "id": "home",
+  "say": "Twenty real recordings from a public dataset of eight and a half thousand. The rule is simple: you read the strip first."
+ },
+ {
+  "id": "ask",
+  "say": "Here is thirty seconds of one lead. The beats look uneven. I pick atrial fibrillation, and tap the strip where I see it."
+ },
+ {
+  "id": "reveal",
+  "say": "Now three readings side by side: mine, the expert label, and a small neural network running in this browser tab. The blue band is where the model found its evidence. It is not a separate explanation: the model's answer is literally the average of these steps."
+ },
+ {
+  "id": "rr",
+  "say": "Under the trace, a classical beat detector plots the time between beats. In atrial fibrillation the dots scatter. The beat-to-beat change is twenty-five percent, against two percent for a typical normal strip in the training data."
+ },
+ {
+  "id": "ectopic",
+  "say": "Next strip: a regular rhythm with a pair of early beats. The model calls it other rhythm, and its strongest evidence sits at nine point six seconds, right on that pair, where the RR dots dip and then jump up. On held-out strips like this, the marker lands within a second of an early beat sixty-one percent of the time."
+ },
+ {
+  "id": "wrong",
+  "say": "It is not always right. This strip has repeated early beats and is labelled other rhythm, but the model says atrial fibrillation. Stripwise shows that plainly. The clue is the beat-to-beat change: only five percent, close to a normal strip."
+ },
+ {
+  "id": "result",
+  "say": "At the end, your score and the model's score on the same strips, per rhythm. Strips you have not seen come first next time."
+ },
+ {
+  "id": "own",
+  "say": "On a phone only a few seconds fit on screen, so an overview of the whole strip sits on top: tap it to jump. You can also open your own ECG file, for example an Apple Watch export. It is analysed in the tab, nothing is uploaded. It is a learning tool, not a diagnosis."
+ },
+ {
+  "id": "tests",
+  "say": "On almost thirteen hundred held-out recordings it scores point eight one on the challenge metric, against point five five for a classical rule on AF. Stress tests found a real failure: slow baseline wander cut AF recall to forty-four percent. A higher filter cutoff and wander augmentation brought it back to eighty-four, with the clean score unchanged."
+ },
+ {
+  "id": "close",
+  "say": "Stripwise. Read the strip first, then see where the AI looked. Code, data sources and every test are linked in the description."
+ }
 ]

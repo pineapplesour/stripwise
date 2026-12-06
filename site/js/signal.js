@@ -2,7 +2,7 @@
 // preprocess() mirrors ml/common.py preprocess(); everything else is classical (no learning).
 
 export const FS = 300;
-const HP_A = 0.995;
+const HP_A = 0.99; // one-pole high-pass, about 0.48 Hz at 300 Hz
 
 function median(a) {
   const s = Float64Array.from(a).sort();

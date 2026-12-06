@@ -13,7 +13,7 @@ import torch.nn.functional as F
 FS = 300                      # PhysioNet 2017 sampling rate (AliveCor, lead I equivalent)
 CLASSES = ["N", "A", "O", "~"]  # normal sinus, atrial fibrillation, other rhythm, too noisy
 NAMES = ["Normal sinus rhythm", "Atrial fibrillation", "Other rhythm", "Too noisy to read"]
-HP_A = 0.995                  # one-pole high-pass (about 0.24 Hz at 300 Hz) to remove baseline wander
+HP_A = 0.99                   # one-pole high-pass (about 0.48 Hz at 300 Hz, ECG monitor mode) to remove baseline wander
 
 
 def preprocess(raw_int16):
