@@ -20,6 +20,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Data in site/data/ (deck.json, sample-applewatch-format.csv) comes from the
+Data in site/data/ (deck.bin, deck.json, sample-applewatch-format.csv) comes from the
 PhysioNet/CinC Challenge 2017 dataset and is licensed under the Open Data Commons
 Attribution License v1.0; see README.md for the citation.

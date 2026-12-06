@@ -154,12 +154,23 @@ function analyse(mv) {
   return { ...out, top, local, peakSec: (peak + 0.5) * 128 / FS, beats, st, hp: highpass(mv) };
 }
 
+// probabilities above 99.5% are shown as ">99%", never as a certain "100%"
+const pct = (v) => (v > 0.995 ? ">99%" : v < 0.005 ? "<1%" : `${Math.round(100 * v)}%`);
+// beat numbers come from a classical detector; on strips the model reads as noise they are not trustworthy
+function beatFacts(a) {
+  const shaky = a.probs[3] >= 0.5 || a.st.hr == null;
+  const [irr, irrSub] = irregText(a.st);
+  const note = "unreliable on this strip: too noisy for the beat detector";
+  return fact("Heart rate", a.st.hr ? `${Math.round(a.st.hr)} /min` : "-", shaky ? "dim" : "", shaky ? note : `${a.st.beats} beats detected`) +
+    fact("Beat-to-beat change", irr, shaky ? "dim" : "", shaky ? note : irrSub);
+}
+
 function fact(k, v, cls = "", sub = "") {
   return `<div class="fact"><span class="k">${k}</span><span class="v ${cls}">${v}${sub ? `<small>${sub}</small>` : ""}</span></div>`;
 }
 function probBars(p) {
   const top = p.indexOf(Math.max(...p));
-  return `<div class="bars">${p.map((v, c) => `<div class="barrow${c === top ? " top" : ""}"><span>${SHORT[c]}</span><span class="track"><span class="fill" style="display:block;width:${(100 * v).toFixed(1)}%"></span></span><span class="pct">${Math.round(100 * v)}%</span></div>`).join("")}</div>`;
+  return `<div class="bars">${p.map((v, c) => `<div class="barrow${c === top ? " top" : ""}"><span>${SHORT[c]}</span><span class="track"><span class="fill" style="display:block;width:${(100 * v).toFixed(1)}%"></span></span><span class="pct">${pct(v)}</span></div>`).join("")}</div>`;
 }
 function irregText(st) {
   if (st.irregularity == null) return ["not enough beats found", ""];
@@ -169,12 +180,6 @@ function irregText(st) {
 
 // ---------- practice ----------
 function shuffle(a, rnd = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function decode(b64, scale) {
-  const bin = atob(b64), u = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  const v = new Int16Array(u.buffer);
-  return Float64Array.from(v, (x) => x / scale);
-}
 
 function newSession() {
   // a fixed set can be shared as a link: ?strips=A00253,A00252 (teachers, demos)
@@ -200,7 +205,7 @@ function show(id) {
 
 function loadStrip() {
   const r = session.items[session.i];
-  cur = { rec: r, mv: decode(r.mv, deck.scale) };
+  cur = { rec: r, mv: Float64Array.from(deck.pcm.subarray(r.k * deck.length, (r.k + 1) * deck.length), (x) => x / deck.scale) };
   cur.a = analyse(cur.mv);
   choice = null; mark = null;
   $("count").textContent = `${session.i + 1} / ${session.items.length}`;
@@ -230,13 +235,12 @@ function reveal() {
   $("facts").innerHTML =
     fact("You", SHORT[choice], youRight ? "good" : "bad") +
     fact("Expert label", LONG[label]) +
-    fact("AI model", `${SHORT[a.top]} ${Math.round(100 * mp)}%${mp < UNSURE ? " (unsure)" : ""}`, modelRight ? "good" : "bad", modelRight ? "" : (youRight ? "you beat the model on this one" : "the model got this one wrong too")) +
+    fact("AI model", `${SHORT[a.top]} ${pct(mp)}${mp < UNSURE ? " (unsure)" : ""}`, modelRight ? "good" : "bad", modelRight ? "" : (youRight ? "you beat the model on this one" : "the model got this one wrong too")) +
     probBars(a.probs) +
-    fact("Heart rate", a.st.hr ? `${Math.round(a.st.hr)} /min` : "-", "", `${a.st.beats} beats detected`) +
-    fact("Beat-to-beat change", irr, "", irrSub) +
+    beatFacts(a) +
     (localised
       ? fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue",
-          mark == null ? "tap the strip next time to compare" : markHit ? `your mark ${mark.toFixed(1)} s: same spot` : `your mark ${mark.toFixed(1)} s: ${Math.abs(mark - a.peakSec).toFixed(1)} s apart`)
+          mark == null ? "tap the strip next time to compare" : markHit ? `your mark ${mark.toFixed(1)} s: inside the AI's evidence region (±1 s)` : `your mark ${mark.toFixed(1)} s: ${Math.abs(mark - a.peakSec).toFixed(1)} s away`)
       : fact("Evidence", "spread across the strip", "blue", `${SHORT[a.top]} is a whole-strip pattern, not one spot`));
   $("learnbody").innerHTML = `<ul>${LEARN[label].map((s) => `<li>${s}</li>`).join("")}<li>The blue band marks the stretches the model leaned on. Each step looks at about 10 s of signal, so it points to a region, not to one exact beat.</li>${disputed ? `<li>The model is confident in ${SHORT[a.top]} here. Expert labels in this dataset were revised several times, and a few are still debatable. Look again and decide for yourself.</li>` : ""}</ul>`;
   drawStrip($("strip"), a.hp, { beats: a.beats, rr: a.st.rr, local: a.local, mark, peak: localised ? a.peakSec : null });
@@ -261,7 +265,7 @@ function finish() {
     rows += fact(LONG[c], `you ${S.filter((x) => x.you === c).length}/${S.length}`, "", `model ${S.filter((x) => x.model === c).length}/${S.length}`);
   }
   const M = A.filter((x) => x.markHit != null);
-  if (M.length) rows += fact("Your marks on the AI's spot", `${M.filter((x) => x.markHit).length} of ${M.length}`, "", "within 1 s, on strips the AI read as other rhythm");
+  if (M.length) rows += fact("Your marks on the AI's spot", `${M.filter((x) => x.markHit).length} of ${M.length}`, "", "within 1 s. The AI's spot is right about 6 times in 10, so treat it as a hint, not an answer key");
   $("scorefacts").innerHTML = rows;
   const miss = [0, 1, 2, 3].map((c) => [c, A.filter((x) => x.label === c && x.you !== c).length]).sort((p, q) => q[1] - p[1])[0];
   $("scorenote").textContent = miss[1] ? `Most missed: ${LONG[miss[0]].toLowerCase()}. Strips you haven't seen come first next time.` : "No misses. Strips you haven't seen come first next time.";
@@ -285,8 +289,7 @@ async function analyseOwn(text, name) {
     $("ownverdict").innerHTML = mp < UNSURE ? `The model is unsure about this one.` : `The model reads this as <span class="accent">${LONG[a.top].toLowerCase()}</span>.`;
     const [irr, irrSub] = irregText(a.st);
     $("ownfacts").innerHTML = probBars(a.probs) +
-      fact("Heart rate", a.st.hr ? `${Math.round(a.st.hr)} /min` : "-", "", `${a.st.beats} beats detected`) +
-      fact("Beat-to-beat change", irr, "", irrSub) +
+      beatFacts(a) +
       (a.top === 2 ? fact("Strongest evidence", `${a.peakSec.toFixed(1)} s`, "blue") : fact("Evidence", "spread across the strip", "blue", "a whole-strip pattern"));
     $("ownout").hidden = false;
   } catch (e) {
@@ -296,7 +299,10 @@ async function analyseOwn(text, name) {
 
 // ---------- wiring ----------
 async function boot() {
-  [model, deck] = await Promise.all([loadModel("model/"), fetch("data/deck.json").then((r) => r.json())]);
+  let pcm;
+  [model, deck, pcm] = await Promise.all([loadModel("model/"), fetch("data/deck.json").then((r) => r.json()), fetch("data/deck.bin").then((r) => r.arrayBuffer())]);
+  deck.pcm = new Int16Array(pcm);
+  deck.records.forEach((r, k) => { r.k = k; });
 }
 const ready = boot();
 

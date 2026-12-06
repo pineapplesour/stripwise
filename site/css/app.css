@@ -106,3 +106,4 @@ canvas { display: block; border-radius: 10px; background: #fff; touch-action: pa
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .fine a { color: var(--sub); }
 .warn { background: #fff4e5; color: #7a4a00; font-weight: 600; border-radius: 14px; padding: 14px 16px; margin: 18px 0 0; }
+.fact .v.dim { color: var(--mute); }

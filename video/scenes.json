@@ -5,7 +5,7 @@
  },
  {
   "id": "home",
-  "say": "Twenty real recordings from a public dataset of eight and a half thousand. The rule is simple: you read the strip first."
+  "say": "Twenty real recordings per session, from a pool of two hundred and fifty-five held-out strips. The rule is simple: you read the strip first."
  },
  {
   "id": "ask",
@@ -21,7 +21,7 @@
  },
  {
   "id": "ectopic",
-  "say": "Next strip: a regular rhythm with a pair of early beats. I mark where I see them. The model calls it other rhythm, and its strongest evidence sits at nine point six seconds, the same spot as my mark. On held-out strips like this, it lands within a second of an early beat sixty-one percent of the time."
+  "say": "Next strip: a regular rhythm with a pair of early beats. I mark where I see them. The model calls it other rhythm, and its strongest evidence sits at nine point six seconds, inside the same one-second region as my mark. On held-out strips like this, that spot lands within a second of an early beat about six times in ten, so the app treats it as a hint, not an answer key."
  },
  {
   "id": "wrong",
@@ -37,7 +37,7 @@
  },
  {
   "id": "tests",
-  "say": "On almost thirteen hundred held-out recordings it scores point eight one on the challenge metric, against point five five for a classical rule on AF. Stress tests found a real failure: slow baseline wander cut AF recall to forty-four percent. A higher filter cutoff and wander augmentation brought it back to eighty-four, and the clean score stayed at point eight one. Real recorded electrode-motion noise as strong as the signal still costs about six points."
+  "say": "On almost thirteen hundred held-out recordings from our own split of the public data, it scores point eight one on the challenge metric, against point five five for a classical rule on AF. Stress tests found a real failure: slow baseline wander cut AF recall to forty-four percent. A higher filter cutoff and wander augmentation brought it back to eighty-four, and the clean score stayed at point eight one. Real electrode-motion noise as strong as the signal still costs about six points."
  },
  {
   "id": "close",

@@ -14,11 +14,11 @@ Stripwise is a practice tool for students learning to read single-lead ECG rhyth
 
 I am a second-year biomedical engineering student. Rhythm strips are taught with a handful of textbook examples, and the feedback loop is slow: you read a strip, someone tells you the answer, and you rarely learn *which part of the strip* should have told you. Meanwhile millions of people now record single-lead ECGs on watches and phones, and those strips look nothing like textbook figures: they are noisy, short, sometimes upside down.
 
-Stripwise turns a public dataset of 8,528 real single-lead recordings into a practice deck and pairs each strip with a small model whose explanation is part of its computation, not a decoration:
+Stripwise turns a public dataset of 8,528 real single-lead recordings into a practice pool (255 held-out 30 s strips: 80 normal, 70 AF, 90 other, 15 noisy, never used in training) and pairs each strip with a small model whose explanation is part of its computation, not a decoration:
 
 1. **Commit first.** You answer before you see anything. Optionally tap the strip where you see the sign.
 2. **Compare three readings.** Your answer, the dataset's expert label, and the model's probabilities.
-3. **See the evidence on the strip.** A blue band marks the stretches that pushed the model to its answer. For "other rhythm" (early beats, pauses: local events) a triangle marks its single strongest moment and your tap is scored against it ("same spot" within 1 s); for AF, normal and noise the app says the evidence is spread across the strip. An overview of the whole 30 s sits above the paper; tap or drag it to jump, which matters on a phone where only a few seconds fit on screen.
+3. **See the evidence on the strip.** A blue band marks the stretches that pushed the model to its answer. For "other rhythm" (early beats, pauses: local events) a triangle marks its single strongest moment and your tap is scored against it ("inside the AI's evidence region", within 1 s; since the spot is right only about 6 times in 10, the app calls it a hint, not an answer key); for AF, normal and noise the app says the evidence is spread across the strip. An overview of the whole 30 s sits above the paper; tap or drag it to jump, which matters on a phone where only a few seconds fit on screen.
 4. **Check it by eye.** Under the trace, the time between beats (RR interval) is plotted as dots aligned with each beat, with the heart rate and a beat-to-beat irregularity number compared with typical normal and AF strips from the training set.
 5. **Session summary.** Your score and the model's score on the same 20 strips, per rhythm. Strips you have not seen come first next time. A teacher can share a fixed set as a link: `https://stripwise.pages.dev/?strips=A00253,A08332,A00252`.
 6. **Accessible:** see below.
@@ -30,6 +30,9 @@ Stripwise turns a public dataset of 8,528 real single-lead recordings into a pra
 - Right and wrong are said in words ("Correct." / "Not quite.", "the model got this one wrong"), not by colour alone.
 - Text contrast: all text colours meet WCAG AA 4.5:1 on their backgrounds (e.g. secondary grey #5d6673 on #f2f4f6 is 5.3:1, accent text #1b64da on white 5.4:1); the white-on-blue main button uses 19 px bold (large text, 3.7:1 against a 3:1 requirement).
 - Mobile: tested at 390 px; the overview map replaces horizontal hunting.
+- Probabilities are never shown as a certain 100%: above 99.5% the app shows ">99%".
+- When the model reads a strip as noise, the detector's heart rate and beat-to-beat numbers are greyed out and marked unreliable.
+- Not checked: non-text contrast of the canvas drawings (the blue band, RR dots).
 
 ## How the AI works
 
@@ -42,7 +45,7 @@ ECG (any rate) -> resample to 300 Hz -> high-pass + robust scaling
 
 - **Evidence from the computation itself.** The network is fully convolutional and ends in a 1x1 convolution, so it produces class evidence for every 0.43 s step and the final answer is the average of those steps (class activation mapping, no separate post-hoc saliency method). The blue band is that per-step evidence; its receptive field is about 10 s, so each step sees several beats, which is what rhythm needs.
 - **Runs in the browser, no ML runtime.** BatchNorm is folded into the convolutions at export (`ml/export.py`) and a 56-line pure-JavaScript forward pass (`site/js/model.js`) runs the network. A 30 s strip takes about 0.2 s in Chromium on a laptop and about 0.9 s with the CPU throttled 4x to approximate a mid-range phone (measured by `e2e/smoke.py`); not yet measured on real phones. Nothing is sent to a server, so a user's own ECG file never leaves the tab.
-- **Same numbers in Python and in the browser.** `test/parity.test.mjs` runs the browser model on all 60 practice strips and compares it with PyTorch: the largest probability difference is 4e-7, and the top class is identical on all 60.
+- **Same numbers in Python and in the browser.** `test/parity.test.mjs` runs the browser model on 60 reference practice strips (all four classes) and compares it with PyTorch: the largest probability difference is 4e-7, and the top class is identical on all 60.
 - **Classical signal processing alongside.** The RR dots, heart rate and irregularity come from a Pan-Tompkins-style beat detector (`site/js/signal.js`), not from the network, so the student has an independent, checkable view of the rhythm.
 - **Calibrated, and allowed to be unsure.** A temperature (0.7) fitted on the validation split makes the probabilities honest (expected calibration error 0.024 on the test split). Below 60% the app says the model is unsure.
 - **How the band is drawn.** For each 0.43 s step the app takes the softmax over the four classes of that step's evidence and shades the step by the probability of the class the model chose (nothing below 25%). Each step sees about 10 s of signal, so the band points to a *region*, not a single beat (see "Does the evidence point at the right place?" below).
@@ -121,7 +124,7 @@ What these show:
 
 ### How it was tested
 
-- `npm test` (Node 20+, also run by GitHub Actions on every push): parity of the browser model with PyTorch on all 60 practice strips; beat detector and irregularity on synthetic regular, irregular and inverted rhythms; Apple Health CSV, plain CSV and unit detection; rejection of non-ECG files.
+- `npm test` (Node 20+, also run by GitHub Actions on every push): parity of the browser model with PyTorch on 60 reference practice strips (all four classes); beat detector and irregularity on synthetic regular, irregular and inverted rhythms; Apple Health CSV, plain CSV and unit detection; rejection of non-ECG files.
 - `e2e/smoke.py`: Playwright drives the deployed site on desktop (1440 px) and mobile (390 px) through a full 20-strip session, the overview map and the own-file screen, failing on any console error. The screenshots come from this script.
 - `e2e/contrast.py`: measures the WCAG contrast of every visible text element on every screen (109 elements) and fails under AA; all pass.
 
@@ -131,12 +134,12 @@ Real outputs of the shipped model on practice strips (record names from the data
 
 | Input | Expert label | Model output | What the student sees |
 |---|---|---|---|
-| A00253: 30 s, rate 92/min, RR dots scattered | AF | AF 100% | Band along most of the strip; beat-to-beat change 25% (typical normal strip 2%, typical AF 18%) |
+| A00253: 30 s, rate 92/min, RR dots scattered | AF | AF >99% | Band along most of the strip; beat-to-beat change 25% (typical normal strip 2%, typical AF 18%) |
 | A08332: regular rhythm, a pair of early beats at 8.9 and 9.2 s followed by a long pause | Other | Other 98% | Strongest evidence at 9.6 s, on the early pair; the RR dots dip twice and then jump up |
 | A00252: regular rhythm with early beats at 3.8, 8.9, 13.4 and 17.8 s | Other | AF 74% | "The model got this one wrong": repeated early beats make the rhythm look irregular. Beat-to-beat change is only 5%, close to a normal strip: a useful hint, though not a rule (that number alone reaches only AF F1 0.55) |
 | A01892: fast (138/min), almost regular, labelled AF | AF | AF 70% | Correct but less sure; beat-to-beat change 12%, between typical normal and AF |
 | A07109: labelled too noisy | Noisy | Noisy 77% | Correct (the round 1 model said Normal 38%, unsure) |
-| `sample-applewatch-format.csv` (record A03792, AF, rewritten as a 512 Hz Apple Health export) | AF | AF 99.8% (shown as 100%) | Resampled to 300 Hz; rate 57/min, beat-to-beat change 26% |
+| `sample-applewatch-format.csv` (record A03792, AF, rewritten as a 512 Hz Apple Health export) | AF | AF 99.8% (shown as ">99%") | Resampled to 300 Hz; rate 57/min, beat-to-beat change 26% |
 
 ## Run it yourself
 
@@ -172,7 +175,7 @@ Pre-existing and used as is: the PhysioNet 2017 and MIT-BIH datasets, PyTorch, N
 
 ## Credits and licenses
 
-- Recordings and labels: Clifford GD, Liu C, Moody B, Lehman LH, Silva I, Li Q, Johnson AE, Mark RG. *AF Classification from a Short Single Lead ECG Recording: the PhysioNet/Computing in Cardiology Challenge 2017.* Computing in Cardiology 2017. Data from PhysioNet (Goldberger et al., Circulation 2000), Open Data Commons Attribution License v1.0. The 60 practice strips in `site/data/deck.json` and the sample file are taken from this dataset (test split).
+- Recordings and labels: Clifford GD, Liu C, Moody B, Lehman LH, Silva I, Li Q, Johnson AE, Mark RG. *AF Classification from a Short Single Lead ECG Recording: the PhysioNet/Computing in Cardiology Challenge 2017.* Computing in Cardiology 2017. Data from PhysioNet (Goldberger et al., Circulation 2000), Open Data Commons Attribution License v1.0. The 255 practice strips in `site/data/deck.bin` (index `deck.json`) and the sample file are taken from this dataset (test split).
 - Real noise for stress tests: Moody GB, Muldrow WE, Mark RG. *A noise stress test for arrhythmia detectors.* Computers in Cardiology 1984. MIT-BIH Noise Stress Test Database, PhysioNet, ODC-By 1.0. Not redistributed here.
 - Beat annotations for testing: Moody GB, Mark RG. *The impact of the MIT-BIH Arrhythmia Database.* IEEE EMB Magazine 2001. PhysioNet, ODC-By 1.0. Not redistributed here.
 - Code: MIT license.
