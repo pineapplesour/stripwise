@@ -66,6 +66,9 @@ The challenge metric is the mean F1 of normal, AF and other rhythm. Our split is
 |---|---|---|---|---|---|---|
 | Stripwise CNN | 0.90 | 0.77 | 0.75 | 0.61 | **0.81** | 83.6% |
 | Classical rule (AF if beat-to-beat change > 11.5%, threshold chosen on train) | - | 0.55 | - | - | - | - |
+| 95% bootstrap interval (2,000 resamples, `ml/bootstrap_ci.py`, `eval/test_ci.json`) | 0.89-0.92 | 0.71-0.83 | 0.71-0.79 | 0.50-0.71 | 0.78-0.84 | 81.5-85.7% |
+
+One trained model (one seed). With intervals this wide, differences of about 0.02 or less between conditions in the stress tests below are within noise.
 
 Confusion on the test split (rows = expert label, columns = model):
 

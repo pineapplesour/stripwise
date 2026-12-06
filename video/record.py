@@ -161,6 +161,9 @@ with sync_playwright() as p:
         click(pg, '.opt[data-c="2"]', tick, pause=0.4)
         click(pg, "#check", tick, pause=2.0)
         move(pg, "#strip", tick, dx=pg.evaluate("9.6*100 - document.getElementById('scroller').scrollLeft"), dy=190)
+        wait(2.0, tick)
+        scroll_to(pg, 520, tick)
+        move(pg, "#facts .fact:nth-of-type(7)", tick)
     scene(pg, "ectopic", ectopic)
 
     def wrong(tick):

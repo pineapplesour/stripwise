@@ -13,7 +13,7 @@
  },
  {
   "id": "reveal",
-  "say": "Now three readings side by side: mine, the expert label, and a small neural network running in this browser tab. The blue band shows how strongly each stretch of the strip points to the model's answer. The answer is the average of that per-step evidence, so the band comes from the model's own computation, not from a separate explainer."
+  "say": "Now three readings side by side: mine, the expert label, and a small neural network running in this browser tab. The blue band, and the height of the bar along the bottom, show how strongly each stretch of the strip points to the model's answer. The answer is the average of those per-step scores, so the band is read straight off the network, not from a separate explainer. Each step sees about ten seconds, so it marks a region, not one beat."
  },
  {
   "id": "rr",
@@ -21,7 +21,7 @@
  },
  {
   "id": "ectopic",
-  "say": "Next strip: a regular rhythm with a pair of early beats. I mark where I see them. The model calls it other rhythm, and its strongest evidence sits at nine point six seconds, inside the same one-second region as my mark. On held-out strips like this, that spot lands within a second of an early beat about six times in ten, so the app treats it as a hint, not an answer key."
+  "say": "Next strip: a regular rhythm with a pair of early beats. I mark where I see them. The beat detector, which works without the AI, finds early beats at eight point nine and nine point two seconds, and my mark is on one. The model calls it other rhythm, with its strongest evidence at nine point six seconds, close by. On held-out strips that spot lands within a second of an early beat about six times in ten, so it is a hint, not an answer key."
  },
  {
   "id": "wrong",
@@ -37,7 +37,7 @@
  },
  {
   "id": "tests",
-  "say": "On almost thirteen hundred held-out recordings from our own split of the public data, it scores point eight one on the challenge metric, against point five five for a classical rule on AF. Stress tests found a real failure: slow baseline wander cut AF recall to forty-four percent. A higher filter cutoff and wander augmentation brought it back to eighty-four, and the clean score stayed at point eight one. Real electrode-motion noise as strong as the signal still costs about six points."
+  "say": "On almost thirteen hundred held-out recordings from our own split of the public data, it scores point eight one on the challenge metric. On AF alone its F1 is point seven seven, against point five five for a classical rule. Stress tests found a real failure: slow baseline wander cut AF recall to forty-four percent. A higher filter cutoff and wander augmentation brought it back to eighty-four, and the clean score stayed at point eight one. Real electrode-motion noise as strong as the signal still costs about six points."
  },
  {
   "id": "close",
