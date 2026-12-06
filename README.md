@@ -5,7 +5,7 @@
 Stripwise is a practice tool for students learning to read single-lead ECG rhythm strips. You get a real 30-second recording, commit to an answer (normal, atrial fibrillation, another rhythm, or too noisy to read), and only then see the expert label, the model's answer, and *where in the strip* the model found its evidence, beat by beat. A second screen runs the same model on your own ECG file (for example an Apple Watch export) without uploading it anywhere.
 
 - Live app: https://stripwise.pages.dev
-- Demo video: https://youtu.be/VEE-mx1kUL0
+- Demo video: https://youtu.be/7aDMy6XO62c
 - Code: https://github.com/pineapplesour/stripwise
 
 > For learning only. Stripwise is not a medical device, has not been clinically validated, and must not be used to make decisions about anyone's health.

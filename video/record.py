@@ -84,7 +84,8 @@ def move(pg, sel, tick, dx=None, dy=None):
 def click(pg, sel, tick, pause=0.5, dx=None, dy=None):
     x, y = move(pg, sel, tick, dx, dy)
     if dx is None: pg.locator(sel).first.click()
-    else: pg.mouse.click(x, y)
+    else:  # re-measure after the cursor animation: a smooth scroll may still have been moving the page
+        box = pg.locator(sel).first.bounding_box(); pg.mouse.click(box["x"] + dx, box["y"] + (box["height"] / 2 if dy is None else dy))
     wait(pause, tick)
 
 
@@ -154,8 +155,9 @@ with sync_playwright() as p:
     scene(pg, "rr", rr)
 
     def ectopic(tick):
-        scroll_to(pg, 0, tick, 0.4)
+        scroll_to(pg, 0, tick, 1.0)
         click(pg, "#next", tick, pause=1.0)
+        pg.evaluate("window.scrollTo(0, 0)")
         pg.evaluate("document.getElementById('scroller').scrollTo({left: 500, behavior: 'smooth'})"); wait(1.0, tick)
         click(pg, "#strip", tick, pause=0.6, dx=915, dy=110)
         click(pg, '.opt[data-c="2"]', tick, pause=0.4)
