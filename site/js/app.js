@@ -66,7 +66,7 @@ function drawStrip(canvas, mv, opts = {}) {
     const yy = top + h - ((v - 0.3) / 1.3) * h;
     g.fillStyle = "#e5e8eb"; g.fillRect(0, Math.round(yy), W, 1);
     g.fillStyle = "#8b95a1";
-    for (let x = 0; x < W; x += 500) g.fillText(v.toFixed(1) + " s", x + 6, yy - 3);
+    for (let x = 0; x < W; x += 1000) g.fillText(v.toFixed(1) + " s", x + 6, yy - 3);
   }
   g.fillStyle = "#4e5968"; g.fillText("Time between beats (RR)", 6, top + h + 2);
   const rr = opts.rr || [], beats = opts.beats || [];
@@ -129,6 +129,12 @@ function decode(b64, scale) {
 }
 
 function newSession() {
+  // a fixed set can be shared as a link: ?strips=A00253,A00252 (teachers, demos)
+  const fixed = new URLSearchParams(location.search).get("strips");
+  if (fixed) {
+    const items = fixed.split(",").map((id) => deck.records.find((r) => r.id === id.trim())).filter(Boolean);
+    if (items.length) { session = { items, i: 0, answers: [] }; return; }
+  }
   const seen = new Set(JSON.parse(localStorage.getItem("sw-seen") || "[]"));
   const pick = [];
   MIX.forEach((k, c) => {
